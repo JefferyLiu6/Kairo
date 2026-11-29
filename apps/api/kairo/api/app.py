@@ -79,7 +79,19 @@ async def _lifespan(application: FastAPI):
         pass
 
 
-app = FastAPI(title="Kairo", version="2.0.0", lifespan=_lifespan)
+def api_schema_url(raw: str = "") -> Optional[str]:
+    """Where the API schema is served, given a raw API_DOCS value; None leaves it off.
+
+    The schema lists every route and its fields. Nothing in the app reads it, so
+    it is served, with the /docs and /redoc pages built from it, only on request.
+    """
+    return "/openapi.json" if raw.strip().lower() in {"1", "true", "yes"} else None
+
+
+app = FastAPI(
+    title="Kairo", version="2.0.0", lifespan=_lifespan,
+    openapi_url=api_schema_url(os.environ.get("API_DOCS", "")),
+)
 app.include_router(auth_router)
 
 # ── CORS ──────────────────────────────────────────────────────────────────────

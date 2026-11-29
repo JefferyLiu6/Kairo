@@ -317,6 +317,12 @@ RATE_LIMIT_RPM=60
 Use `COOKIE_SAMESITE=strict` instead of `none` when the frontend and backend are
 served from the same origin.
 
+Leave `API_DOCS` unset. The API schema at `/openapi.json`, and the `/docs` and
+`/redoc` pages built from it, list every route and its fields to anyone who asks.
+They are served only when `API_DOCS=true`, which is meant for local development.
+Turning them off hides the list; it is not what protects a route. Every route
+still checks the session and the CSRF token itself.
+
 ## Known Limitations
 
 This project is portfolio/demo software, not a fully hardened production
