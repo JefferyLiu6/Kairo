@@ -3,6 +3,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { EntryBrand } from "./EntryBrand";
 import { WalkthroughLink } from "../components/WalkthroughLink";
 import { LegalFooter } from "./LegalPage";
+import { REPO_URL } from "../lib/site";
 
 export function LandingPage() {
   const { user, loading } = useAuth();
@@ -24,6 +25,10 @@ export function LandingPage() {
             <WalkthroughLink />
           </div>
           <small>The demo opens a temporary workspace with sample data.</small>
+          <p className="entry-built"><strong>How it’s built</strong>
+            LangGraph agent · approval-gated actions · 1,500+ tests
+            ·&nbsp;<a href={REPO_URL} target="_blank" rel="noopener">GitHub <span className="sr-only">(opens in a new tab)</span></a>
+          </p>
         </div>
         <figure className="entry-agenda">
           <figcaption>Example day plan</figcaption>

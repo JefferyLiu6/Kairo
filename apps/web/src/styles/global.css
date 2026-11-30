@@ -239,22 +239,12 @@ body {
   margin-top: 2px;
 }
 
-/* PM breadcrumb pill */
+/* Status pill */
 .topnav-pm-pill {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-
-.topnav-pm-breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--text3);
-}
-
-.topnav-pm-breadcrumb-sep { color: var(--border2); }
 
 .topnav-pm-badge {
   display: flex;
@@ -278,19 +268,10 @@ body {
   flex-shrink: 0;
 }
 
-.topnav-pm-badge-label {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: oklch(0.32 0.12 168);
-  letter-spacing: -0.01em;
-}
-
 .topnav-pm-status {
   display: flex;
   align-items: center;
   gap: 4px;
-  border-left: 1px solid oklch(0.78 0.08 168);
-  padding-left: 8px;
 }
 
 .topnav-pm-status-dot {
@@ -901,6 +882,57 @@ body {
 .suggestion-chip:hover {
   border-color: var(--teal);
   color: var(--teal);
+  background: var(--teal-bg);
+}
+
+/* The demo's lead suggestion, set apart from the rest with a line saying why to try it. */
+.empty-featured {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.empty-featured-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--teal);
+}
+
+.suggestion-chip-featured {
+  padding: 9px 18px;
+  font-size: 13.5px;
+  font-weight: 500;
+  border-color: var(--teal);
+  color: var(--teal);
+  background: var(--teal-bg);
+}
+
+.suggestion-chip-featured:hover {
+  filter: brightness(0.96);
+}
+
+/* Under Kairo's first reply in the demo: opens the decision trace. */
+.trace-hint {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: -4px;
+  padding: 4px 10px;
+  border: 1px dashed oklch(0.75 0.08 168);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--teal);
+  font: 500 12px var(--font);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.trace-hint:hover {
   background: var(--teal-bg);
 }
 
@@ -3915,7 +3947,6 @@ body {
   }
 
   .topnav-logo-sub,
-  .topnav-pm-breadcrumb,
   .topnav-pm-status-label,
   .topnav-credits-label {
     display: none;
@@ -3934,11 +3965,6 @@ body {
 
   .topnav-pm-badge-icon {
     display: none;
-  }
-
-  .topnav-pm-status {
-    border-left: none;
-    padding-left: 0;
   }
 
   .topnav-actions {
@@ -4529,7 +4555,6 @@ body {
 }
 
 @media (max-width: 420px) {
-  .topnav-pm-badge-label,
   .topnav-credits,
   .topnav-user-name {
     display: none;

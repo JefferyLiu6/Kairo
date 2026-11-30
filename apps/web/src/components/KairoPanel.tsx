@@ -9,6 +9,8 @@ type Props = {
   busy: boolean;
   agentActivity?: string | null;
   rewardNonce: number;
+  /** Show the level and XP. Off in the demo: a day-long account has nothing to level up. */
+  showProgress: boolean;
   scheduleOpen: boolean;
   calendarFull?: boolean;
   traceOpen?: boolean;
@@ -72,6 +74,7 @@ export function KairoPanel({
   busy,
   agentActivity,
   rewardNonce,
+  showProgress,
   scheduleOpen,
   calendarFull,
   traceOpen,
@@ -137,12 +140,12 @@ export function KairoPanel({
 
   const speech = useMemo(() => {
     if (busy) return agentActivity || "Kairo is sorting the queue.";
-    if (activeMood === "celebrating") return "Done. XP banked.";
+    if (activeMood === "celebrating") return showProgress ? "Done. XP banked." : "Done.";
     if (activeMood === "sleepy") return "Low energy. Pick a small win or let me rest.";
     if (activeMood === "focused") return "Focus streak armed. Send me into the next task.";
-    if (activeMood === "happy") return "Bond up. I am ready for the next useful nudge.";
+    if (activeMood === "happy") return showProgress ? "Bond up. I am ready for the next useful nudge." : "Ready for the next useful nudge.";
     return "Send me plans, calendar fixes, and tiny wins.";
-  }, [activeMood, agentActivity, busy]);
+  }, [activeMood, agentActivity, busy, showProgress]);
 
   return (
     <section className={`pm-pet-panel pm-pet-panel-${activeMood}`} aria-label="Kairo agent card">
@@ -166,13 +169,17 @@ export function KairoPanel({
         <div className="pm-pet-compact-copy">
           <div className="pm-pet-compact-head">
             <span className="pm-pet-compact-title">Kairo</span>
-            <span className="pm-pet-compact-level">LVL {level.level}</span>
+            {showProgress && (
+              <span className="pm-pet-compact-level" title="Kairo gains XP and levels up each time it completes a change for you">
+                Level {level.level}
+              </span>
+            )}
             <span className={`pm-pet-compact-status${busy ? " working" : ""}`}>
               <span className={`pm-pet-status-dot${busy ? " working" : ""}`} aria-hidden="true" />
               {busy ? "working" : activeMood}
             </span>
           </div>
-          <div className="pm-pet-compact-xp">
+          {showProgress && <div className="pm-pet-compact-xp">
             <div
               className="pm-pet-xp-track"
               role="progressbar"
@@ -185,7 +192,7 @@ export function KairoPanel({
               <span className="pm-pet-xp-fill" style={{ width: `${level.percent}%` }} />
             </div>
             <strong>{level.current}/{level.needed} XP</strong>
-          </div>
+          </div>}
           <p className="pm-pet-speech">{speech}</p>
         </div>
 

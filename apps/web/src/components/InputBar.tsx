@@ -64,7 +64,7 @@ export function InputBar({
           className="input-textarea"
           aria-label="Message Kairo"
           aria-describedby={outOfCredits ? "input-notice" : undefined}
-          placeholder={isListening ? "Listening…" : outOfCredits ? "No credits left" : modeConfig.placeholder}
+          placeholder={isListening ? "Listening…" : outOfCredits ? "No messages left" : modeConfig.placeholder}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKey}

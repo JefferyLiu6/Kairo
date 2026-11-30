@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Message } from "./Message";
 import { useAuth } from "../contexts/AuthContext";
 import type { Message as MessageType, Mode } from "../types";
@@ -8,7 +8,8 @@ const SHARED_SUGGESTIONS = [
   "Add event: team standup tomorrow at 9am",
   "Add a task: follow up with Alex tomorrow",
 ];
-const DEMO_SUGGESTIONS = ["Move my lunch with Maya to 1 PM.", ...SHARED_SUGGESTIONS];
+/** Moves an event in the demo's sample day, which Kairo may not do without asking. */
+const DEMO_APPROVAL_SUGGESTION = "Move my lunch with Maya to 1 PM.";
 const ACCOUNT_SUGGESTIONS = [...SHARED_SUGGESTIONS, "What do I have tomorrow?"];
 
 /** How close to the bottom (px) still counts as "following" the conversation. */
@@ -16,13 +17,26 @@ const STICK_TO_BOTTOM_PX = 80;
 
 function KairoEmptyState({ onAction }: { onAction?: (t: string) => void }) {
   const { user } = useAuth();
-  const suggestions = user?.isDemo ? DEMO_SUGGESTIONS : ACCOUNT_SUGGESTIONS;
+  const suggestions = user?.isDemo ? SHARED_SUGGESTIONS : ACCOUNT_SUGGESTIONS;
   return (
     <div className="empty-state">
       <div className="empty-logo-mark">
         <img className="empty-logo-img" src="/kairo-logo.svg" alt="" aria-hidden="true" />
       </div>
       <h1 className="empty-title">Ask Kairo to plan, update, or review</h1>
+      {onAction && user?.isDemo && (
+        <div className="empty-featured">
+          <span className="empty-featured-label" id="empty-featured-label">Try a change that needs your approval</span>
+          <button
+            type="button"
+            className="suggestion-chip suggestion-chip-featured"
+            aria-describedby="empty-featured-label"
+            onClick={() => onAction(DEMO_APPROVAL_SUGGESTION)}
+          >
+            {DEMO_APPROVAL_SUGGESTION}
+          </button>
+        </div>
+      )}
       {onAction && (
         <div className="empty-suggestions" role="group" aria-label="Suggested messages">
           {suggestions.map((s) => (
@@ -49,9 +63,12 @@ type Props = {
   onStopAgent?: () => void;
   onAction?: (text: string) => void;
   onSpeak?: (text: string) => void;
+  /** Opens the decision trace. A demo visitor is pointed to it after Kairo's first reply. */
+  onShowTrace?: () => void;
 };
 
-export function ChatWindow({ messages, agentActivity, progressSteps, onStopAgent, onAction, onSpeak }: Props) {
+export function ChatWindow({ messages, agentActivity, progressSteps, onStopAgent, onAction, onSpeak, onShowTrace }: Props) {
+  const { user } = useAuth();
   const scrollRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
   const lastCountRef = useRef(0);
@@ -92,6 +109,8 @@ export function ChatWindow({ messages, agentActivity, progressSteps, onStopAgent
   }, [messages]);
 
   const steps = progressSteps ?? [];
+  const firstReply = messages.find((m) => m.role === "assistant");
+  const traceHintId = user?.isDemo && onShowTrace && firstReply && !firstReply.streaming ? firstReply.id : null;
 
   return (
     <div className="chat-window" ref={scrollRef} onScroll={handleScroll}>
@@ -101,7 +120,17 @@ export function ChatWindow({ messages, agentActivity, progressSteps, onStopAgent
       ) : (
         <div className="messages-list">
           {messages.map((msg) => (
-            <Message key={msg.id} message={msg} onAction={onAction} onSpeak={onSpeak} />
+            <Fragment key={msg.id}>
+              <Message message={msg} onAction={onAction} onSpeak={onSpeak} />
+              {msg.id === traceHintId && (
+                <button type="button" className="trace-hint" onClick={onShowTrace}>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M18 20V10M12 20V4M6 20v-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                  See why Kairo did that
+                </button>
+              )}
+            </Fragment>
           ))}
           {agentActivity && (
             <div className="agent-activity" role="status" aria-live="polite">

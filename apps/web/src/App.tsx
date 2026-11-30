@@ -276,6 +276,7 @@ function MainApp() {
                 busy={busy}
                 agentActivity={agentActivity}
                 rewardNonce={pmPetRewardNonce}
+                showProgress={!user?.isDemo}
                 scheduleOpen={scheduleOpen}
                 calendarFull={calendarFull}
                 traceOpen={traceOpen}
@@ -300,6 +301,7 @@ function MainApp() {
                   busy={busy}
                   agentActivity={agentActivity}
                   rewardNonce={pmPetRewardNonce}
+                showProgress={!user?.isDemo}
                   scheduleOpen={scheduleOpen}
                   calendarFull={calendarFull}
                   traceOpen={traceOpen}
@@ -316,6 +318,7 @@ function MainApp() {
                 onStopAgent={busy ? handleStop : undefined}
                 onAction={busy ? undefined : handleAction}
                 onSpeak={speech.speakDirect}
+                onShowTrace={() => setTraceOpen(true)}
               />
               <InputBar
                 mode={mode}

@@ -10,7 +10,7 @@ type Props = {
   onStopAgent?: () => void;
   agentBusy?: boolean;
   onNewChat: () => void;
-  user?: { displayName: string; email: string; creditsRemaining: number };
+  user?: { displayName: string; email: string; creditsRemaining: number; isDemo?: boolean };
   onLogout?: () => void;
 };
 
@@ -34,16 +34,12 @@ export function TopNav({
         </div>
         <div className="topnav-logo-wordmark">
           <span className="topnav-logo-name">Kairo</span>
-          <span className="topnav-logo-sub">Personal AI command center</span>
+          <span className="topnav-logo-sub">Planning assistant</span>
         </div>
       </div>
 
-      {/* Breadcrumb + PM pill */}
+      {/* Whether Kairo is working */}
       <div className="topnav-pm-pill">
-        <div className="topnav-pm-breadcrumb">
-          <span>Agents</span>
-          <span className="topnav-pm-breadcrumb-sep">/</span>
-        </div>
         <div className="topnav-pm-badge">
           <div className="topnav-pm-badge-icon">
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -52,7 +48,6 @@ export function TopNav({
               <circle cx="15" cy="12" r="1.5" fill="white" />
             </svg>
           </div>
-          <span className="topnav-pm-badge-label">PM</span>
           <div className="topnav-pm-status">
             <span className={`topnav-pm-status-dot ${agentBusy ? "working" : "ready"}`} aria-hidden="true" />
             <span className="topnav-pm-status-label">{agentBusy ? "working" : "ready"}</span>
@@ -113,11 +108,11 @@ export function TopNav({
           <div className="topnav-user">
             <span
               className={`topnav-credits${user.creditsRemaining <= 0 ? " exhausted" : ""}`}
-              title={`${user.creditsRemaining} credits remaining`}
+              title={`Each message to Kairo, and each approval or rejection, uses one. ${user.creditsRemaining} left ${user.isDemo ? "in this demo" : "today"}.`}
             >
               <span className="topnav-credits-count">{user.creditsRemaining}</span>
-              <span className="topnav-credits-label">credits</span>
-              <span className="sr-only"> remaining</span>
+              <span className="topnav-credits-label">{user.creditsRemaining === 1 ? "message" : "messages"} left</span>
+              <span className="sr-only"> {user.isDemo ? "in this demo" : "today"}</span>
             </span>
             <span className="topnav-user-name" title={user.email}>{user.displayName}</span>
             <Link to="/account/security" className="topnav-action-btn" title="Account security" aria-label="Account security">

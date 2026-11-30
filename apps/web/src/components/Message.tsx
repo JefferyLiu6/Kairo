@@ -37,7 +37,7 @@ export function Message({ message, onAction, onSpeak }: Props) {
       {!isUser && (
         <div className="message-label">
           <PmIcon />
-          <span>PM</span>
+          <span>Kairo</span>
           {message.streaming && !message.content && (
             <span className="message-mode-badge">thinking</span>
           )}
