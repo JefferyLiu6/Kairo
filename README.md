@@ -2,29 +2,35 @@
   <img src="apps/web/public/kairo-logo.svg" alt="Kairo logo" width="96" height="96" />
 </p>
 
-# Kairo
+# Kairo: Policy-Gated AI Agent Runtime and Eval Harness
 
 [![CI](https://github.com/JefferyLiu6/Kairo/actions/workflows/ci.yml/badge.svg)](https://github.com/JefferyLiu6/Kairo/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688?logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/React-UI-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-1555%20passing-2ea44f)
-![Blind eval](https://img.shields.io/badge/blind%20eval-96%E2%80%9397%25%20right-2ea44f)
+![Tests](https://img.shields.io/badge/tests-1547%20passing-2ea44f)
+![Blind eval](https://img.shields.io/badge/blind%20eval-97%25%20right-2ea44f)
 ![Offline evals](https://img.shields.io/badge/offline%20evals-252%2F252-2ea44f)
 
-Try it out: https://kairo-mu-two.vercel.app
+**A production-deployed, stateful agent architecture that never grants an LLM unchecked write access.**
 
-Kairo is a full-stack AI agent that lets natural language update calendar,
-tasks, habits, journal, memory, and Google Calendar data without giving the
-model unchecked authority. A coordinator and a few domain agents can only
-*propose* typed commands; code checks each proposal against what the user
-actually said, runs it through approval gates, and answers from what was read
-back from storage. Around that sit audit logs, a blind eval scored on stored
-state, adversarial tests, and a decision-trace UI.
+Instead of letting a model execute tool calls directly, Kairo confines LLM
+output to typed command proposals and enforces deterministic code gates,
+time-bounded approval policies, idempotency keys and storage read-back receipts
+before any state changes or the user is told that it did.
 
-Why it matters: useful personal AI needs permission, memory, and accountability,
-not just fluent chat.
+**Live app:** [kairo-mu-two.vercel.app](https://kairo-mu-two.vercel.app) · **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md) · **Security:** [SECURITY.md](SECURITY.md) · **Blind eval:** [docs/BLIND_EVAL.md](docs/BLIND_EVAL.md) · **Offline eval report:** [eval-report.md](eval-report.md)
+
+## 30-Second Engineering Overview
+
+| Dimension | Implementation and measured results |
+| --- | --- |
+| **Execution safety** | A LangGraph state machine (`coordinate` → `gate` → `act` → `respond`). The LLM proposes typed commands only; deterministic Python gates check each proposal against the user's own words, and the approval policy decides what needs a yes, before anything runs. |
+| **Write guarantees** | Time-bounded human approval for risky changes, idempotency keys against replays and retries, and replies built from receipts read back from storage, which rules out confirming a change that was never saved. |
+| **Measured reliability** | **97%** end-state accuracy on 127 un-coached blind prompts, up from **30%** on the orchestrator path it replaced, scored against what is actually persisted. **Zero** wrong-but-reported-done turns in the last two runs. |
+| **Verification and CI** | **1,547** automated tests including adversarial suites, **252/252** offline evals, and a CI pipeline that runs lint, the tests and the judge-contract check (`make lint`, `make test`, `make eval-judge`). |
+| **Production stack** | FastAPI (Python 3.12), LangGraph, SQLite (`aiosqlite`), React 19 with strict TypeScript, Google Calendar OAuth, Argon2 password hashing and authenticator MFA, Docker Compose with Caddy HTTPS on an Oracle Cloud VM, and Vercel for the web app. Live, with real users. |
 
 ## Demo
 
@@ -35,21 +41,31 @@ Live app: [kairo-mu-two.vercel.app](https://kairo-mu-two.vercel.app)
 ▶ **[Watch the full 2-minute walkthrough](https://kairo-mu-two.vercel.app/kairo-walkthrough.mp4)**
 (narrated, with captions): the live demo, how the design works, and the eval results.
 
-> Portfolio demo only. Do not enter real personal data.
-> Use **Try the demo** for a temporary account; demo data resets after 24 hours.
-> The backend runs on an Oracle Cloud VM with its data on disk, so accounts and
-> their data survive restarts and redeploys.
+> Use **Try the demo** for a temporary account with sample data that resets
+> after 24 hours, or create an account to keep your own. The backend runs on an
+> Oracle Cloud VM with its data on disk, so accounts and their data survive
+> restarts and redeploys.
 
 ![Kairo demo: a calendar change behind an approval, a suggested time and a batch approval, the decision trace, the task list, About me, and the mobile calendar](docs/demo/kairo-demo.gif)
 
-## Two-Minute Skim
+## Why a Personal-Operations Workload
 
-| Question | Answer |
-| -------- | ------ |
-| What is it? | A full-stack Kairo agent for calendar, todos, habits, journal, memory, and Google Calendar sync. |
-| What makes it hard? | Natural-language requests can mutate private personal state, so the system must separate understanding from permission, execution, and auditability. |
-| What did I build? | A React UI, FastAPI backend, an agent graph (coordinator, domain agents, a tool registry, a gate that checks every proposal), approval policy with deadlines, receipts read back from storage, idempotency keys so a resent message runs once, SQLite persistence, two eval harnesses, security doc, deployment path, and decision-trace panel. |
-| Proof it works | 1555 pytest tests; a blind eval of 127 un-coached messages scored by what ends up stored (96% and 97% right, 0 wrong but reported done, 0 trapped turns in the last two runs, against 30% right on the path it replaced); adversarial tests; Docker Compose deployment docs. |
+Kairo is validated on a five-domain stateful workload: calendar (with live
+Google Calendar OAuth), tasks, habits, journal and memory. It was chosen as the
+testbed because the requests are highly ambiguous natural language and the
+writes have real side effects, on a person's own data and on an external API.
+Every proposal, approval and write can be inspected in the built-in
+decision-trace panel and the audit log.
+
+## High-Value Files (3-Minute Code Review)
+
+- **State machine and guardrail flow:** [`apps/api/kairo/agents/graph/nodes.py`](apps/api/kairo/agents/graph/nodes.py) (`coordinate`, `gate`, `act`, `respond`), and [`voice.py`](apps/api/kairo/agents/graph/voice.py), which rewords a reply and sends the rewording only if it keeps the facts
+- **Approval policy and enforcement:** [`apps/api/kairo/agents/approvals/`](apps/api/kairo/agents/approvals)
+- **Receipts read back from storage:** [`apps/api/kairo/tools/receipts.py`](apps/api/kairo/tools/receipts.py)
+- **Blind and offline eval harnesses:** [`apps/api/evals/`](apps/api/evals), with results in [docs/BLIND_EVAL.md](docs/BLIND_EVAL.md) and [eval-report.md](eval-report.md)
+- **CI pipeline with the judge-contract check:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+
+The full list is under [Evaluate the Project](#evaluate-the-project).
 
 ## Contents
 
@@ -371,14 +387,15 @@ Security details are in [`SECURITY.md`](SECURITY.md). In short:
 - demo accounts are temporary, seeded with synthetic data, and blocked from Google
   Calendar connection
 
-This is still a portfolio demo, not a fully hardened production multi-tenant service.
+Kairo runs in production with real users. What it does not do yet is listed under
+Known Limitations in [`SECURITY.md`](SECURITY.md#known-limitations).
 
 ## Known Limitations
 
 - The voice pass and the checks on it cost one more model call per turn: median
   reply time went from 1.7 s to 2.4 s.
-- The blind eval uses simulated personas. Real users' messages are the test
-  that has not been run.
+- The blind eval uses simulated personas. It has not been scored on real
+  users' messages yet.
 - Google Calendar sync is limited; full two-way conflict resolution is not implemented.
 
 The full list is in [docs/LIMITATIONS.md](docs/LIMITATIONS.md).

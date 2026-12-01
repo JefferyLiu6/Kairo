@@ -77,7 +77,7 @@ legitimate variant. The hardening cases stay in `adversarial_hardening` after th
 
 Before the hardening pass on the earlier workflow, the offline harness exposed
 approval-safety and adversarial failures. After patching, that suite is green.
-The test count is from that time; the repo has 1555 tests now.
+The test count is from that time; the repo has 1526 backend tests now.
 
 | Suite | Before | After |
 | ----- | ------ | ----- |

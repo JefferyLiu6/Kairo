@@ -141,12 +141,11 @@ to a shared store such as Redis.
 - Google Calendar connection is disabled for demo users.
 - Demo seeding failures roll back the partially-created user and data directory.
 
-Demo accounts are for public portfolio exploration with synthetic data only.
-They are not intended for real private user data.
+Demo accounts are for trying Kairo with synthetic data. They are temporary and
+are not meant for real private data; a registered account is.
 
-The public portfolio frontend may default unauthenticated visitors into demo
-mode. Backend signup/login endpoints remain available for deployments with
-durable storage, but they are not the primary public free-tier flow.
+The public frontend offers both to a visitor who is not signed in: a demo
+account, or registering for an account of their own.
 
 ## Credits
 
@@ -304,7 +303,7 @@ Names and other free text have no pattern to match and are still logged. Set
 
 ## Required Production Posture
 
-For a public portfolio deployment, use this baseline:
+For a public deployment, use this baseline:
 
 ```env
 COOKIE_SECURE=true
@@ -325,8 +324,8 @@ still checks the session and the CSRF token itself.
 
 ## Known Limitations
 
-This project is portfolio/demo software, not a fully hardened production
-multi-tenant service.
+Kairo runs in production on a single backend instance. What it has, and what it
+does not have yet:
 
 - Real accounts require verified email. Verification and password-reset links
   expire, are single-use, and are stored as hashes. Password recovery revokes all

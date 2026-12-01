@@ -29,8 +29,8 @@
   lost a name in testing.
 - Not built yet: forgetting a remembered fact, changing a task's due date, and
   completing a task from the task list in the web app.
-- The blind eval uses simulated personas. Real users' messages are the test
-  that has not been run.
+- The blind eval uses simulated personas. It has not been scored on real
+  users' messages yet.
 - The typed workflow that came before the graph is still in the repo. It
   serves `/personal-manager/chat` and `/personal-manager/stream`, which the web
   app does not call; the offline 252-case suite covers it, not the graph.

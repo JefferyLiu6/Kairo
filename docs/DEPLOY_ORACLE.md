@@ -138,7 +138,7 @@ Once that works, suspend the Render service (Render dashboard â†’ the service â†
 
 ## Reference: Docker Compose, environment variables, and data
 
-The repo includes a Docker Compose setup for a portfolio/demo deployment:
+The repo includes a Docker Compose setup for a single-VM deployment:
 
 ```bash
 cp .env.production.example .env.production
