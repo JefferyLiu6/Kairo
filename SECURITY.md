@@ -147,6 +147,24 @@ are not meant for real private data; a registered account is.
 The public frontend offers both to a visitor who is not signed in: a demo
 account, or registering for an account of their own.
 
+## Simulated-User Accounts
+
+An operator can create accounts for simulated users on the server with
+`python -m kairo.api.sim_accounts` (see `docs/DEPLOY_ORACLE.md`). There is no
+route for it: it runs where `DATA_DIR` is, with shell access to the server.
+
+- Their emails are `sim-NN@sim.invalid`, so they are told apart from real users
+  by email; `.invalid` is reserved and no mail is delivered there.
+- They are registered accounts, not demos: same credits, limits and gate. The
+  email is marked verified without a link, because there is no mailbox.
+- `create` refuses an address that is already registered, so an account someone
+  else signed up under a sim address is never verified or given a session.
+- The password is random and never shown. `create` prints one session token per
+  account (valid 30 days); whoever holds the output can act as those accounts,
+  so keep it private and delete the accounts after the run.
+- `delete --yes` erases every `@sim.invalid` account and its data, as account
+  deletion does; without `--yes` it only lists them. Real accounts are untouched.
+
 ## Credits
 
 Kairo uses a simple account-level credit system to control public-demo cost.

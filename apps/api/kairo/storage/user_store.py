@@ -262,6 +262,22 @@ def delete_user(data_dir: str, user_id: str) -> None:
         db.execute("DELETE FROM users WHERE id = ?", (user_id,))
 
 
+def users_with_email_domain(data_dir: str, domain: str) -> list[User]:
+    """Every account whose email ends in @`domain`, oldest first."""
+    with _conn(data_dir) as db:
+        rows = db.execute(
+            "SELECT id, email, display_name, COALESCE(is_demo, 0) as is_demo, "
+            "COALESCE(credits_remaining, 0) as credits_remaining "
+            "FROM users WHERE email LIKE ? ESCAPE '\\' ORDER BY created_at, email",
+            ("%@" + domain.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"),),
+        ).fetchall()
+    return [
+        User(id=r["id"], email=r["email"], display_name=r["display_name"],
+             is_demo=bool(r["is_demo"]), credits_remaining=int(r["credits_remaining"]))
+        for r in rows
+    ]
+
+
 def consume_user_credit(data_dir: str, user_id: str) -> int | None:
     """Consume one account credit. Return remaining credits, or None if exhausted."""
     with _conn(data_dir) as db:
