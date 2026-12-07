@@ -1,6 +1,9 @@
 """Simulated users: the client speaks the web app's protocol, sessions keep to their budget, and the log holds intents."""
 import json
+import os
 import random
+import stat
+from contextlib import contextmanager
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -8,12 +11,14 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from evals.sim import local
 from evals.sim.archetypes import ARCHETYPES, archetype_for
 from evals.sim.client import KairoClient, cards_in
 from evals.sim.models import Action, Commitment, Diary, GoalResult, Life, SessionPlan, Surprise
 from evals.sim.report import render, summarize
 from evals.sim.run import DAILY_MESSAGES, Run, RunError, init_run, run_sessions
 from evals.sim.transcripts import lives_of, render_transcripts
+from kairo.core.llm_env import load_default_llm_from_env
 
 TZ = "America/Toronto"
 NOW = datetime(2026, 12, 7, 9, 30, tzinfo=ZoneInfo(TZ))
@@ -269,3 +274,121 @@ def test_transcripts_show_each_session_with_intents_cards_and_diary_and_escape_w
     assert "move &lt;b&gt;standup&lt;/b&gt;" in page and "<b>standup</b>" not in page
     assert "move it to 10" in page and "Approval card [abc123]" in page and "pressed Approve" in page
     assert "had to approve a card" in page and "Ana: Nurse on rotating shifts." in page
+
+
+# ── A compressed week against a local Kairo ───────────────────────────────────
+
+
+def test_local_kairo_sees_only_its_own_provider_and_the_environment_is_put_back(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-sim")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai")
+    monkeypatch.setenv("MODEL", "something-else")
+
+    with local.kairo_environment(tmp_path, TZ, "openai:gpt-4o-mini"):
+        assert load_default_llm_from_env()["provider"] == "openai"
+        assert load_default_llm_from_env()["model"] == "gpt-4o-mini"
+        assert "ANTHROPIC_API_KEY" not in os.environ and os.environ["DATA_DIR"] == str(tmp_path)
+
+    assert os.environ["ANTHROPIC_API_KEY"] == "sk-ant-sim" and os.environ["MODEL"] == "something-else"
+    assert os.environ.get("DATA_DIR") != str(tmp_path)
+
+
+def test_local_kairo_refuses_to_start_on_another_model(tmp_path, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-sim")
+    with pytest.raises(RunError, match="is the openai key"):
+        with local.kairo_environment(tmp_path, TZ, "openai:gpt-4o-mini"):
+            pass
+
+
+def local_run(tmp_path, accounts, monkeypatch, count=2) -> Run:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai")
+    source = new_run(tmp_path, accounts, ScriptedBrain([]), count=count)
+    run = Run("local1", root=tmp_path / "runs")
+    local.init_local(run, lives_from=source, model="fake:model", kairo_model="openai:gpt-4o-mini")
+    return run
+
+
+def test_init_local_reuses_the_lives_with_fresh_local_accounts(tmp_path, accounts, monkeypatch):
+    run = local_run(tmp_path, accounts, monkeypatch)
+
+    settings = run.settings
+    assert (settings["base_url"], settings["started_on"], settings["kairo_model"]) == (
+        "local", "2026-12-07", "openai:gpt-4o-mini")
+    accounts_file = run.dir / "kairo-data" / "accounts.json"
+    assert stat.S_IMODE(accounts_file.stat().st_mode) == 0o600
+    local_ids = {json.loads(line)["user_id"] for line in accounts_file.read_text().splitlines()}
+    users = run.users()
+    assert [u.id for u in users] == ["sim-01", "sim-02"] and {u.user_id for u in users} == local_ids
+    assert users[0].life == life()
+
+
+class FakeLocalKairo(FakeKairo):
+    """Records the clock at each message, as Kairo would see it. Local accounts have their own tokens."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.clock: list[datetime] = []
+
+    def __call__(self, request):
+        if request.url.path == "/auth/csrf":
+            assert request.headers["cookie"].startswith("kairo_session=")
+            return httpx.Response(200, json={"csrf_token": "csrf-1"})
+        if request.url.path == "/orchestrator/stream":
+            self.clock.append(datetime.now(ZoneInfo(TZ)))
+        return super().__call__(request)
+
+
+def fake_local(kairo):
+    @contextmanager
+    def open_kairo():
+        with httpx.Client(base_url="http://testserver", transport=httpx.MockTransport(kairo)) as http:
+            yield http
+    return open_kairo
+
+
+def test_a_week_plays_each_slot_at_its_time_and_resumes_where_it_stopped(tmp_path, accounts, monkeypatch):
+    run = local_run(tmp_path, accounts, monkeypatch, count=1)
+    kairo = FakeLocalKairo()
+    brain = ScriptedBrain([Action(kind="say", text=f"add task {i}", intent=f"task {i}") for i in range(3)])
+
+    assert local.run_week(run, brain, days=1, slots=("08:30", "20:30"), chance=1.0, kairo=fake_local(kairo)) == 2
+    assert local.run_week(run, brain, days=2, slots=("08:30", "20:30"), chance=1.0, kairo=fake_local(kairo)) == 2
+    assert local.run_week(run, brain, days=2, slots=("08:30", "20:30"), chance=1.0, kairo=fake_local(kairo)) == 0
+
+    starts = [e for e in run.read() if e["type"] == "session_start"]
+    assert [(e["day"], e["date"], e["at"][11:16]) for e in starts] == [
+        (1, "2026-12-07", "08:30"), (1, "2026-12-07", "20:30"), (2, "2026-12-08", "08:30"), (2, "2026-12-08", "20:30")]
+    assert kairo.clock[0].strftime("%Y-%m-%d %H:%M") == "2026-12-07 08:30"
+    assert [(e["day"], e["slot"]) for e in run.read() if e["type"] == "slot_done"] == [
+        (1, "08:30"), (1, "20:30"), (2, "08:30"), (2, "20:30")]
+    assert "?" not in summarize(run.read())["by_archetype"]
+
+
+def test_a_week_needs_a_local_run(tmp_path, accounts):
+    run = new_run(tmp_path, accounts, ScriptedBrain([]))
+    with pytest.raises(RunError, match="online run"):
+        local.run_week(run, ScriptedBrain([]), days=1)
+
+
+def test_only_one_process_plays_a_run_at_a_time(tmp_path, accounts):
+    run = new_run(tmp_path, accounts, ScriptedBrain([]))
+    with run.lock():
+        with pytest.raises(RunError, match="another process"):
+            with run.lock():
+                pass
+
+
+def test_a_local_week_reaches_the_real_app_at_the_simulated_time(tmp_path, accounts, monkeypatch):
+    """Looks and checks only, so no model is called: the real routes answer a sim account under a moved clock."""
+    run = local_run(tmp_path, accounts, monkeypatch, count=1)
+    brain = ScriptedBrain([Action(kind="check", intent="look"),
+                           Action(kind="approve", approval_id="nothing", intent="press a card that is not there")])
+
+    assert local.run_week(run, brain, days=1, slots=("09:00",), chance=1.0) == 1
+
+    events = list(run.read())
+    looks = [e for e in events if e["type"] == "look"]
+    assert looks and all(e["view"]["error"] is None for e in looks)
+    assert next(e for e in events if e["type"] == "session_start")["at"].startswith("2026-12-07T09:00")
+    assert not any(e["type"] in ("reply", "sim_error") for e in events)

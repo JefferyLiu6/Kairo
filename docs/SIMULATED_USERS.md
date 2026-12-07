@@ -114,6 +114,36 @@ meant with what Kairo did, which real usage data cannot show. Kairo's own
 records for the same turns (decision log, audit, approvals) are under each sim
 account's user id on the server.
 
+## A compressed week, locally
+
+The online run follows real time, so a week takes a week. To play all seven days
+at once, run the same users against a local Kairo whose clock is moved to each
+session:
+
+```bash
+cd apps/api && uv run python -m evals.sim init-local --name local1 --lives-from week1 \
+  --model anthropic:<model> --kairo-model openai:gpt-4o-mini
+uv run python -m evals.sim week --name local1
+```
+
+- The real app runs inside the simulator's process, with its own data under
+  `artifacts/sim/local1/kairo-data/`. Production is not touched; the accounts
+  are new local ones, made for the users of `--lives-from`.
+- Each day has three slots (08:30, 13:00, 20:30, set with `--slots`), and each
+  user drops in with probability `--chance`. Kairo, the users, the daily credit
+  refill and approval expiry all see the slot's time.
+- `--kairo-model` must be what production runs on. Kairo picks a provider from
+  the keys in the environment, so the local run hides every other provider's key
+  from it and stops if Kairo would run on anything else. Its key, `MODEL` and
+  `OPENAI_BASE_URL` go in `apps/api/.env`, as on the server.
+- A stopped week resumes at the first slot that did not finish.
+- Per-address rate limits are raised locally, since every user shares one
+  address there.
+
+`report` and `transcripts` work on local runs as on online ones.
+
+Only one process can play a run at a time; a second one stops with an error.
+
 ## Cost
 
 Each session makes 3 to about 14 calls to the simulating model, a few thousand

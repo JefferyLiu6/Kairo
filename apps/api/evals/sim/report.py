@@ -27,6 +27,8 @@ def summarize(events: Iterable[dict[str, Any]]) -> dict[str, Any]:
     })
     friction: list[dict[str, Any]] = []
     for e in events:
+        if not e.get("session"):
+            continue  # run bookkeeping, such as a finished slot of a local week
         group = groups[e.get("archetype", "?")]
         kind = e.get("type")
         group["users"].add(e.get("user"))

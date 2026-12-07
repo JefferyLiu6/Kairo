@@ -52,6 +52,8 @@ def _sessions(events: Iterable[dict[str, Any]]) -> dict[str, list[list[dict[str,
     order: list[tuple[str, str]] = []
     for event in events:
         session = event.get("session")
+        if not session:
+            continue  # run bookkeeping, such as a finished slot of a local week
         if session not in by_session:
             order.append((event.get("user", "?"), session))
         by_session[session].append(event)

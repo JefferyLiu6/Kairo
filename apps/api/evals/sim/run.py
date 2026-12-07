@@ -8,10 +8,12 @@ never copied into the run.
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import random
 import time
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -60,6 +62,18 @@ class Run:
             users.append(SimUser(id=raw["id"], email=raw["email"], user_id=raw["user_id"],
                                  archetype=ARCHETYPES[raw["archetype"]], life=Life.model_validate(raw["life"])))
         return users
+
+    @contextmanager
+    def lock(self) -> Iterator[None]:
+        """Only one process plays a run at a time; two at once share chat threads and the daily budget."""
+        if not self.dir.exists():
+            raise RunError(f"no run at {self.dir}; create it with `init`")
+        with open(self.dir / ".lock", "w") as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise RunError(f"another process is playing {self.dir.name}; wait for it to finish") from None
+            yield
 
     def log(self, event: dict[str, Any]) -> None:
         with open(self.events, "a", encoding="utf-8") as f:

@@ -7,6 +7,12 @@ Run simulated users against the online Kairo.
     python -m evals.sim report  --name week1
     python -m evals.sim transcripts --name week1
 
+A compressed week against a local Kairo (see evals/sim/local.py):
+
+    python -m evals.sim init-local --name local1 --lives-from week1 \
+                                   --model anthropic:<model> --kairo-model openai:gpt-4o-mini
+    python -m evals.sim week --name local1
+
 `init` writes each user's life (one model call per user). `session` is what a
 scheduler runs a few times a day. The model playing users is `provider:name`
 (anthropic, openai or ollama) and reads that provider's key from the
@@ -23,6 +29,7 @@ from dotenv import load_dotenv
 from evals.paths import API_ROOT
 from evals.sim.brain import LLMBrain
 from evals.sim.report import render, summarize
+from evals.sim.local import DEFAULT_SLOTS, init_local, run_week
 from evals.sim.run import Run, RunError, init_run, run_sessions
 from evals.sim.transcripts import lives_of, render_transcripts
 
@@ -49,6 +56,16 @@ def main(argv: list[str] | None = None) -> int:
     report.add_argument("--json", action="store_true", help="print the numbers as JSON instead")
     transcripts = commands.add_parser("transcripts", help="write transcripts.html: every session as a conversation")
     transcripts.add_argument("--name", required=True)
+    local = commands.add_parser("init-local", help="create a run against a local Kairo, with an existing run's users")
+    local.add_argument("--name", required=True)
+    local.add_argument("--lives-from", required=True, help="the run whose users and lives to reuse")
+    local.add_argument("--model", required=True, help="provider:name of the model that plays the users")
+    local.add_argument("--kairo-model", required=True, help="provider:name Kairo runs on, as in production")
+    week = commands.add_parser("week", help="play a local run's week, every slot of every day, now")
+    week.add_argument("--name", required=True)
+    week.add_argument("--days", type=int, default=7)
+    week.add_argument("--slots", default=",".join(DEFAULT_SLOTS), help="times of day users may drop in")
+    week.add_argument("--chance", type=float, default=0.6, help="probability that each user opens Kairo in a slot")
     args = parser.parse_args(argv)
 
     load_dotenv(API_ROOT / ".env", override=False)
@@ -65,10 +82,28 @@ def main(argv: list[str] | None = None) -> int:
             if not 0 <= args.chance <= 1:
                 parser.error("--chance is between 0 and 1")
             settings = run.settings
-            played = run_sessions(run, LLMBrain(settings["model"], settings.get("model_base_url")),
-                                  chance=args.chance,
-                                  jitter_minutes=args.jitter_minutes, only=args.user)
+            if settings.get("base_url") == "local":
+                parser.error(f"{args.name} is a local run; play it with `week`")
+            with run.lock():
+                played = run_sessions(run, LLMBrain(settings["model"], settings.get("model_base_url")),
+                                      chance=args.chance, jitter_minutes=args.jitter_minutes, only=args.user)
             print(f"sessions: {', '.join(played) or 'none'}", file=sys.stderr)
+        elif args.command == "init-local":
+            count = init_local(run, lives_from=Run(args.lives_from), model=args.model, kairo_model=args.kairo_model)
+            print(f"local run {args.name}: {count} users, accounts in its kairo-data folder", file=sys.stderr)
+        elif args.command == "week":
+            if not 0 <= args.chance <= 1:
+                parser.error("--chance is between 0 and 1")
+            settings = run.settings
+            brain = LLMBrain(settings["model"], settings.get("model_base_url"))  # takes its key before Kairo's are set
+
+            def progress(day: int, slot: str, played: list[str]) -> None:
+                print(f"  day {day} {slot}: {', '.join(played) or 'nobody'}", file=sys.stderr, flush=True)
+
+            with run.lock():
+                slots = run_week(run, brain, days=args.days, slots=tuple(args.slots.split(",")),
+                                 chance=args.chance, on_slot=progress)
+            print(f"played {slots} slot(s); `report` and `transcripts` show the results", file=sys.stderr)
         elif args.command == "transcripts":
             path = run.dir / "transcripts.html"
             path.write_text(render_transcripts(run.read(), args.name, lives_of(run.users())), encoding="utf-8")
