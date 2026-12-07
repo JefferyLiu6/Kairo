@@ -132,7 +132,8 @@ Once that works, suspend the Render service (Render dashboard â†’ the service â†
   ```
 
   They are ordinary accounts with `sim-NN@sim.invalid` emails and the usual
-  daily credits; see "Simulated-User Accounts" in `SECURITY.md`.
+  daily credits; see "Simulated-User Accounts" in `SECURITY.md`, and
+  `docs/SIMULATED_USERS.md` for running simulated users with them.
 
 - **Never** run `dc.sh down -v` or `docker volume rm` on the VM; that
   deletes every user's data.
