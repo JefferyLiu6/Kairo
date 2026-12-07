@@ -62,10 +62,17 @@ class LLMBrain:
         if not name:
             raise ValueError("model is provider:name, e.g. anthropic:<model> or openai:<model>")
         self.model = model
-        self._llm = build_llm(provider, name, None, base_url)
+        llm = build_llm(provider, name, None, base_url)
+        # Current Claude models reject a forced tool call, which LangChain's default structured output
+        # uses; native structured outputs (json_schema) work on all of them. Playing a user is chat,
+        # so low effort keeps thinking short; room in max_tokens so thinking never cuts the JSON off.
+        self._anthropic = provider == "anthropic"
+        self._llm = llm.model_copy(update={"effort": "low", "max_tokens": 16000}) if self._anthropic else llm
 
     def _ask(self, schema: type[M], system: str, user: str) -> M:
-        result = self._llm.with_structured_output(schema).invoke([("system", system), ("human", user)])
+        structured = (self._llm.with_structured_output(schema, method="json_schema") if self._anthropic
+                      else self._llm.with_structured_output(schema))
+        result = structured.invoke([("system", system), ("human", user)])
         return result if isinstance(result, schema) else schema.model_validate(result)
 
     def life(self, archetype: Archetype, seed: str, start_weekday: str) -> Life:
