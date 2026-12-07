@@ -13,6 +13,7 @@ from evals.sim.client import KairoClient, cards_in
 from evals.sim.models import Action, Commitment, Diary, GoalResult, Life, SessionPlan, Surprise
 from evals.sim.report import render, summarize
 from evals.sim.run import DAILY_MESSAGES, Run, RunError, init_run, run_sessions
+from evals.sim.transcripts import lives_of, render_transcripts
 
 TZ = "America/Toronto"
 NOW = datetime(2026, 12, 7, 9, 30, tzinfo=ZoneInfo(TZ))
@@ -252,3 +253,19 @@ def test_the_report_counts_by_archetype_and_quotes_friction(tmp_path, accounts):
     assert (row["sessions"], row["messages"], row["cards_shown"], row["approved"], row["goals_done"]) == (1, 2, 1, 1, 1)
     text = render(summary)
     assert "had to approve a card" in text and archetype_for(0).name in text
+
+
+def test_transcripts_show_each_session_with_intents_cards_and_diary_and_escape_what_was_said(tmp_path, accounts):
+    kairo = FakeKairo()
+    brain = ScriptedBrain([Action(kind="say", text="move <b>standup</b>", intent="move it to 10", expects="a card"),
+                           Action(kind="approve", approval_id="abc123", intent="ok")])
+    run = new_run(tmp_path, accounts, brain)
+    run_sessions(run, brain, chance=1.0, client_for=lambda t: fake_client(kairo, t), now=NOW)
+    run_sessions(run, brain, chance=1.0, client_for=lambda t: fake_client(kairo, t), now=NOW)
+
+    page = render_transcripts(run.read(), "week1", lives_of(run.users()))
+
+    assert page.count("<details class='session'>") == 2
+    assert "move &lt;b&gt;standup&lt;/b&gt;" in page and "<b>standup</b>" not in page
+    assert "move it to 10" in page and "Approval card [abc123]" in page and "pressed Approve" in page
+    assert "had to approve a card" in page and "Ana: Nurse on rotating shifts." in page

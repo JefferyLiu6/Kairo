@@ -5,6 +5,7 @@ Run simulated users against the online Kairo.
                                 --base-url https://api.example.com --model anthropic:<model>
     python -m evals.sim session --name week1 --chance 0.6 --jitter-minutes 40
     python -m evals.sim report  --name week1
+    python -m evals.sim transcripts --name week1
 
 `init` writes each user's life (one model call per user). `session` is what a
 scheduler runs a few times a day. The model playing users is `provider:name`
@@ -23,6 +24,7 @@ from evals.paths import API_ROOT
 from evals.sim.brain import LLMBrain
 from evals.sim.report import render, summarize
 from evals.sim.run import Run, RunError, init_run, run_sessions
+from evals.sim.transcripts import lives_of, render_transcripts
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -45,6 +47,8 @@ def main(argv: list[str] | None = None) -> int:
     report = commands.add_parser("report", help="write report.md for a run")
     report.add_argument("--name", required=True)
     report.add_argument("--json", action="store_true", help="print the numbers as JSON instead")
+    transcripts = commands.add_parser("transcripts", help="write transcripts.html: every session as a conversation")
+    transcripts.add_argument("--name", required=True)
     args = parser.parse_args(argv)
 
     load_dotenv(API_ROOT / ".env", override=False)
@@ -65,6 +69,10 @@ def main(argv: list[str] | None = None) -> int:
                                   chance=args.chance,
                                   jitter_minutes=args.jitter_minutes, only=args.user)
             print(f"sessions: {', '.join(played) or 'none'}", file=sys.stderr)
+        elif args.command == "transcripts":
+            path = run.dir / "transcripts.html"
+            path.write_text(render_transcripts(run.read(), args.name, lives_of(run.users())), encoding="utf-8")
+            print(f"transcripts written to {path}", file=sys.stderr)
         else:
             summary = summarize(run.read())
             if args.json:
