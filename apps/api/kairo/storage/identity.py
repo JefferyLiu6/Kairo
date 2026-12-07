@@ -85,6 +85,13 @@ def status(data_dir: str, user_id: str) -> dict:
             "recovery_codes_remaining": count}
 
 
+def mark_email_verified(data_dir: str, user_id: str) -> None:
+    """Record the account's email as verified without a link, for accounts an operator creates."""
+    with _conn(data_dir) as db:
+        _state(db, user_id)
+        db.execute("UPDATE account_security SET email_verified = 1 WHERE user_id = ?", (user_id,))
+
+
 def issue_token(data_dir: str, user_id: str, purpose: str) -> str:
     if purpose not in ("verify", "reset"):
         raise ValueError("Invalid token purpose")

@@ -121,6 +121,19 @@ Once that works, suspend the Render service (Render dashboard â†’ the service â†
   bash deploy/oracle/dc.sh start backend
   ```
 
+- **Accounts for simulated users**: created and removed on the VM, never
+  through a route. `create` prints session tokens; keep the file private.
+
+  ```bash
+  cd ~/kairo && (umask 077 && bash deploy/oracle/dc.sh exec -T backend \
+    python -m kairo.api.sim_accounts create --count 20 > ~/sim-accounts.json)
+  bash deploy/oracle/dc.sh exec -T backend python -m kairo.api.sim_accounts list
+  bash deploy/oracle/dc.sh exec -T backend python -m kairo.api.sim_accounts delete --yes
+  ```
+
+  They are ordinary accounts with `sim-NN@sim.invalid` emails and the usual
+  daily credits; see "Simulated-User Accounts" in `SECURITY.md`.
+
 - **Never** run `dc.sh down -v` or `docker volume rm` on the VM; that
   deletes every user's data.
 
