@@ -88,6 +88,15 @@ credits, reply times, approval cards shown, approved and rejected, how many
 goals users said were done, their trust and whether they would return, and
 then every friction point users wrote, with the session it came from.
 
+To read the sessions themselves:
+
+```bash
+cd apps/api && uv run python -m evals.sim transcripts --name week1
+```
+
+`transcripts.html` shows each user's sessions as conversations, with what the
+user meant and expected next to each message, approval cards, and the diary.
+
 That report is where analysis starts. `events.jsonl` has every event, one per
 line, keyed by user, session, date and day:
 
