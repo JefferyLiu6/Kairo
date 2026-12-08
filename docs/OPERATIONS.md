@@ -73,7 +73,7 @@ a time, a route pattern or model name, a status, a duration and token counts: no
 user, no address and no text. Rows are kept for 30 days.
 
 Cost is tokens times the prices in `MODEL_PRICES`, US dollars per million input
-and output tokens: `MODEL_PRICES={"gpt-4o-mini": [0.15, 0.6]}`. Prices change and
+and output tokens: `MODEL_PRICES={"gpt-6-luna": [0.1, 0.5]}`. Prices change and
 none are built in. A day shows no cost when a model it used has no price, since a
 total that left a model out would read as the whole bill.
 

@@ -11,11 +11,15 @@ Local Ollama:
                                 when no higher-priority provider key is set
   MODEL             → defaults to llama3.2 if unset
 
-Anthropic / OpenAI fallbacks match TS ordering.
+Anthropic / OpenAI fallbacks match TS ordering. OpenAI's MODEL defaults to gpt-6-luna.
 
 Timeout / retry (env vars):
   LLM_TIMEOUT     seconds before an LLM call is aborted (default: 120)
   LLM_MAX_RETRIES max attempts on transient errors   (default: 3)
+
+Reasoning (OpenAI-compatible models only):
+  REASONING_EFFORT  sent as reasoning_effort with every call; empty sends nothing.
+                    Unset, gpt-6-luna gets "none" and other models get nothing.
 """
 from __future__ import annotations
 
@@ -27,6 +31,8 @@ from typing import Any, Callable, Optional, TypeVar
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
+
+DEFAULT_OPENAI_MODEL = "gpt-6-luna"
 
 
 def _truthy(name: str) -> bool:
@@ -112,7 +118,7 @@ def load_default_llm_from_env() -> dict[str, Any]:
             "provider": "openai",
             "api_key": openai_key,
             "base_url": base or None,
-            "model": os.environ.get("MODEL", "").strip() or "gpt-4o-mini",
+            "model": os.environ.get("MODEL", "").strip() or DEFAULT_OPENAI_MODEL,
         }
 
     if local_ollama_base:
@@ -158,6 +164,19 @@ def has_api_key(provider: str, api_key: Optional[str]) -> bool:
     return bool(env_var and os.environ.get(env_var))
 
 
+def reasoning_effort(model: str) -> Optional[str]:
+    """The reasoning_effort to send with an OpenAI-compatible call, or None to leave it out.
+
+    REASONING_EFFORT sets it for every model, and an empty value sends nothing: a model without
+    reasoning, such as gpt-4o-mini, rejects the field. Unset, gpt-6-luna gets "none", because on
+    Chat Completions it refuses function tools with reasoning on, and Kairo's agents call tools.
+    """
+    raw = os.environ.get("REASONING_EFFORT")
+    if raw is None:
+        return "none" if model == DEFAULT_OPENAI_MODEL else None
+    return raw.strip() or None
+
+
 def build_llm(provider: str, model: str, api_key: Optional[str], base_url: Optional[str], *,
               timeout: Optional[int] = None, max_retries: Optional[int] = None, counted: bool = True):
     """
@@ -192,6 +211,9 @@ def build_llm(provider: str, model: str, api_key: Optional[str], base_url: Optio
     # Default: OpenAI-compatible
     from langchain_openai import ChatOpenAI
     kwargs = {"model": model, "timeout": timeout, **retries, **counting}
+    effort = reasoning_effort(model)
+    if effort:
+        kwargs["reasoning_effort"] = effort
     if api_key:
         kwargs["api_key"] = api_key
     if base_url:

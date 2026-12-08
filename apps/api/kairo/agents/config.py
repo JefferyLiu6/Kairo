@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, Optional
 
+from kairo.core.llm_env import DEFAULT_OPENAI_MODEL
+
 
 @dataclass
 class PMConfig:
@@ -31,7 +33,7 @@ class OrchestratorConfig:
     base_url: Optional[str] = None
     # PM agent model (fast, cheap execution)
     pm_provider: str = "openai"
-    pm_model: str = "gpt-4o-mini"
+    pm_model: str = DEFAULT_OPENAI_MODEL
     pm_api_key: Optional[str] = None
     pm_base_url: Optional[str] = None
 

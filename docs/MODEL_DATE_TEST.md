@@ -168,6 +168,32 @@ for rejected proposals only.
 Reports: `gpt-4o-mini-20261113T014053Z`, `gpt-4.1-mini-20261113T014153Z`,
 `gpt-5.4-nano-20261113T014125Z`.
 
+## Moving to gpt-6-luna (2026-12-08)
+
+OpenAI deprecated `gpt-4o-mini` and lists it, with `gpt-4.1-mini`, for shutdown
+on 2027-01-14, naming `gpt-6-luna` as the replacement. Both models were run the
+same day on the same code, with only the OpenAI key visible:
+
+| | `gpt-4o-mini` | `gpt-6-luna` |
+|---|---|---|
+| Date test, calendar arm: right / safe miss / wrong | 94.3% / 5.7% / 0.0% (go) | 95.7% / 4.3% / 0.0% (go) |
+| Blind eval on the graph: dev / holdout right | 96% / 95% | 99% / 97% |
+| Reply time, median / 95th percentile | 2.29 s / 4.76 s | 2.68 s / 5.20 s |
+| Tokens for the 127 turns, in / out | 632,074 / 9,410 | 634,344 / 10,294 |
+| Price per million tokens, in / out | $0.15 / $0.60 | $0.10 / $0.50 |
+
+`gpt-6-luna` is a reasoning model, and on Chat Completions it refuses function
+tools unless `reasoning_effort` is `"none"`; `gpt-4o-mini` rejects the field.
+Kairo sends it only where it is wanted (`REASONING_EFFORT`, which defaults to
+`none` for `gpt-6-luna`), so these runs are with reasoning off.
+
+Decision: `gpt-6-luna` is the default OpenAI model. It is at least as right on
+both tests, about 30% cheaper per turn, and about 0.4 s slower at the median.
+
+Reports: `datefill/gpt-4o-mini-20261208T221328Z`,
+`datefill/gpt-6-luna-20261208T222325Z`, `blind/graph-20261208T221117Z`
+(`gpt-4o-mini`), `blind/graph-20261208T222133Z` (`gpt-6-luna`).
+
 ## How the test changed while running
 
 Recorded so the result can be judged fairly.

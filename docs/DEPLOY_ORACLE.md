@@ -190,7 +190,8 @@ Optional deploy flags:
 
 | Variable | Default | Purpose |
 | -------- | ------- | ------- |
-| `MODEL` | provider default | The model web chat runs on (measured on `gpt-4o-mini`) |
+| `MODEL` | provider default (`gpt-6-luna` for OpenAI) | The model web chat runs on |
+| `REASONING_EFFORT` | `none` for `gpt-6-luna`, else not sent | Sent as `reasoning_effort` to OpenAI models; empty sends nothing. `gpt-6-luna` refuses tool calls on Chat Completions with reasoning on, and models without reasoning reject the field |
 | `PM_MODEL` | `MODEL` fallback | The small model. It rewords each reply so it sounds like an assistant |
 | `KAIRO_VOICE` | unset | Set to `off` to send replies as the records give them, without the rewording call |
 | `USER_DAILY_CREDITS` | `10` | Chat turns a registered account gets each UTC day |
