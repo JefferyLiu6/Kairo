@@ -15,6 +15,7 @@ import { AccountRecoveryPage } from "./pages/AccountRecoveryPage";
 import { SecurityPage } from "./pages/SecurityPage";
 import { AuthPage } from "./pages/AuthPage";
 import { PrivacyPage, TermsPage } from "./pages/LegalPage";
+import { BETA_NOTICE } from "./lib/site";
 import { streamChat, fetchSession } from "./api";
 import { useSpeech } from "./hooks/useSpeech";
 import { nextCreditRefill, outOfCreditsMessage } from "./lib/credits";
@@ -32,6 +33,7 @@ function DemoBanner() {
   return (
     <div className="demo-banner">
       Demo account — data resets after 24 hours. Google Calendar and other integrations are disabled.
+      {" "}{BETA_NOTICE}
     </div>
   );
 }
