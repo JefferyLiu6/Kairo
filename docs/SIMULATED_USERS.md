@@ -137,6 +137,16 @@ uv run python -m evals.sim week --name local1
   from it and stops if Kairo would run on anything else. Its key, `MODEL` and
   `OPENAI_BASE_URL` go in `apps/api/.env`, as on the server.
 - A stopped week resumes at the first slot that did not finish.
+- `week --trace` sends every model call of the week to the LangSmith project
+  `kairo-sim-<name>`, with the full text of each prompt, tool call and reply. It
+  needs `LANGSMITH_API_KEY` in `apps/api/.env` and is off without the flag. A
+  trace shows what the decision log leaves out: what each model was shown, what
+  it proposed, and why a proposal was sent back. Each turn is a run named
+  `turn`, tagged with a hash of the user's id (`user_id` in the run's `users/`
+  files, SHA-256, first 16 characters), so a trace can be matched to a line of
+  `events.jsonl` by user and time. The calls of the model playing the users
+  are in the same project, as runs of their own. Traces carry the session's
+  simulated time, not the time the week was played.
 - Per-address rate limits are raised locally, since every user shares one
   address there.
 

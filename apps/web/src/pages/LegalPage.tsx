@@ -75,6 +75,9 @@ export function PrivacyPage() {
       <li><strong>Sign-in and abuse limits.</strong> Your sign-in sessions, and counters that limit
         how often an account or network address can make requests. The counters hold a hash of the
         address, not the address.</li>
+      <li><strong>Figures about the service.</strong> For each request: the time, which part of Kairo
+        was asked, whether it worked and how long it took. These hold no account, no address and no
+        text, and are deleted after 30 days.</li>
     </ul>
     <p>Kairo sets one cookie, which keeps you signed in. It has no advertising and no analytics tracking.</p>
 
@@ -86,6 +89,9 @@ export function PrivacyPage() {
         your schedule, tasks and notes needed to answer it, are sent to produce a reply.</li>
       <li><strong>LangSmith,</strong> which keeps the record of your conversations described at the top
         of this page.</li>
+      <li><strong>Sentry,</strong> which records errors: what went wrong and where in the program. It is
+        not sent your messages, your email address or what you have stored. An error report can name
+        the internal identifier of the account it happened to.</li>
       <li><strong>Google,</strong> if you connect Google Calendar: events are read from your calendar,
         and changes you make or approve are written to it.</li>
       <li><strong>A web search provider,</strong> when answering needs a search: the search words are
@@ -117,6 +123,7 @@ export function PrivacyPage() {
       <li><strong>Recorded conversations at LangSmith:</strong> for no longer than one year from the
         conversation. Deleting your account, or a demo account expiring, does not remove them
         sooner.</li>
+      <li><strong>Error reports at Sentry:</strong> until Sentry’s retention period ends.</li>
     </ul>
 
     <h2>Your choices</h2>

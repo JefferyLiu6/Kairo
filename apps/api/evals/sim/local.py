@@ -11,6 +11,10 @@ credit refills and approval expiry all see that time. Production is not touched.
 Kairo's model is set explicitly (`--kairo-model`), because Kairo picks a
 provider from whichever keys are in the environment and the simulating model's
 key would otherwise win.
+
+`trace` names a LangSmith project to send every model call of the week to, with
+its full input and output: the users are invented, so there is nothing to hide,
+and a trace without the text cannot explain a wrong reply. It is off otherwise.
 """
 from __future__ import annotations
 
@@ -57,8 +61,18 @@ def _environment(settings: dict[str, str], hidden: set[str]) -> Iterator[None]:
         time.tzset()
 
 
+def _tracing(project: Optional[str]) -> dict[str, str]:
+    """The LangSmith settings for a run: off, or everything sent to `project` in full."""
+    if not project:
+        return {"LANGSMITH_TRACING": "false"}
+    if not os.environ.get("LANGSMITH_API_KEY", "").strip():
+        raise RunError("tracing needs LANGSMITH_API_KEY in apps/api/.env")
+    return {"LANGSMITH_TRACING": "true", "LANGSMITH_PROJECT": project,
+            "LANGSMITH_HIDE_INPUTS": "false", "LANGSMITH_HIDE_OUTPUTS": "false"}
+
+
 @contextmanager
-def kairo_environment(data_dir: Path, timezone: str, kairo_model: str) -> Iterator[None]:
+def kairo_environment(data_dir: Path, timezone: str, kairo_model: str, trace: Optional[str] = None) -> Iterator[None]:
     """Settings for the in-process Kairo, with only `kairo_model`'s provider visible to it."""
     provider, _, model = kairo_model.partition(":")
     if provider not in _KEEP or not model:
@@ -68,7 +82,7 @@ def kairo_environment(data_dir: Path, timezone: str, kairo_model: str) -> Iterat
     settings = {
         "DATA_DIR": str(data_dir), "VAULT_DIR": str(data_dir / "vault"), "MODEL": model,
         "SESSION_SECRET": secrets.token_hex(32), "AUTH_ENCRYPTION_KEY": Fernet.generate_key().decode(),
-        "COOKIE_SECURE": "false", "TZ": timezone, "KAIRO_TIMEZONE": timezone, "LANGSMITH_TRACING": "false",
+        "COOKIE_SECURE": "false", "TZ": timezone, "KAIRO_TIMEZONE": timezone, **_tracing(trace),
         "GOOGLE_CALENDAR_BACKGROUND_SYNC_SECONDS": "0", "TRUST_PROXY_HEADERS": "false",
         # Every simulated user shares one address here; online they would not share a per-address limit.
         "RATE_LIMIT_RPM": "1000", "AUTH_CSRF_RATE_LIMIT_RPM": "1000",
@@ -88,7 +102,7 @@ def _check_model(kairo_model: str) -> None:
 
 
 @contextmanager
-def local_kairo(data_dir: Path, timezone: str, kairo_model: str) -> Iterator[httpx.Client]:
+def local_kairo(data_dir: Path, timezone: str, kairo_model: str, trace: Optional[str] = None) -> Iterator[httpx.Client]:
     """The real app, in this process, as an HTTP client."""
     from fastapi.testclient import TestClient
 
@@ -96,10 +110,16 @@ def local_kairo(data_dir: Path, timezone: str, kairo_model: str) -> Iterator[htt
     # kairo_environment hides; import it first so the hiding comes after.
     from kairo.api.app import app
 
-    with kairo_environment(data_dir, timezone, kairo_model):
-        with TestClient(app) as http:
-            _check_model(kairo_model)
-            yield http
+    with kairo_environment(data_dir, timezone, kairo_model, trace):
+        try:
+            with TestClient(app) as http:
+                _check_model(kairo_model)
+                yield http
+        finally:
+            if trace:
+                # Traces are sent from a background thread; a week that ends now would lose the last ones.
+                from langchain_core.tracers.langchain import wait_for_all_tracers
+                wait_for_all_tracers()
 
 
 def init_local(run: Run, *, lives_from: Run, model: str, kairo_model: str, start: Optional[date] = None) -> int:
@@ -143,11 +163,11 @@ def slot_times(start: date, timezone: str, days: int, slots: tuple[str, ...]) ->
 
 def run_week(run: Run, brain: Brain, *, days: int = 7, slots: tuple[str, ...] = DEFAULT_SLOTS, chance: float = 0.6,
              rng=None, on_slot: Optional[Callable[[int, str, list[str]], None]] = None,
-             kairo: Optional[Callable[[], ContextManager[httpx.Client]]] = None) -> int:
+             kairo: Optional[Callable[[], ContextManager[httpx.Client]]] = None, trace: Optional[str] = None) -> int:
     """Play every slot of the week that has not been played yet. Returns how many slots were played.
 
     A slot is recorded when it finishes, so a stopped week resumes at the first unfinished slot
-    (its sessions so far are kept).
+    (its sessions so far are kept). `trace` is the LangSmith project the week's model calls go to.
     """
     settings = run.settings
     if settings.get("base_url") != "local":
@@ -157,7 +177,7 @@ def run_week(run: Run, brain: Brain, *, days: int = 7, slots: tuple[str, ...] = 
             if (s[0], s[1]) not in done]
     if not todo:
         return 0
-    kairo = kairo or (lambda: local_kairo(run.dir / "kairo-data", settings["timezone"], settings["kairo_model"]))
+    kairo = kairo or (lambda: local_kairo(run.dir / "kairo-data", settings["timezone"], settings["kairo_model"], trace))
     with kairo() as http:
         def client_for(token: str) -> KairoClient:
             return KairoClient("http://testserver", token, settings["timezone"], http=http)

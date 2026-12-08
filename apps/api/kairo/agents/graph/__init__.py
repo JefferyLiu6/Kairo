@@ -46,6 +46,7 @@ from kairo.agents.graph.state import GraphState
 from kairo.agents.config import OrchestratorConfig
 from kairo.core.domain.session import normalize_pm_session_id
 from kairo.core.observability.telemetry import span
+from kairo.core.observability.tracing import turn_metadata
 from kairo.core.prompt import collecting_prompts
 from kairo.storage.control_store import pm_db_path
 
@@ -99,6 +100,8 @@ async def astream_graph(message: str, config: OrchestratorConfig) -> AsyncIterat
         yield ("progress", "Thinking…")
         final = await GRAPH.ainvoke({"message": message},
                                     config={"configurable": {"kairo": config, "started": time.monotonic()},
+                                            # What a LangSmith trace of the turn is named and found by, when tracing is on.
+                                            "run_name": "turn", "metadata": turn_metadata(config),
                                             # A plan of several parts passes through more nodes than the default allows.
                                             "recursion_limit": 80})
         reply = final["reply"]

@@ -1,20 +1,36 @@
 name: Backend health check
 
 # The backend runs on an Oracle Cloud VM that never sleeps (docs/DEPLOY_ORACLE.md).
-# This checks /health every hour, so a failed run (and GitHub's email about it)
-# says the backend is down.
+# Every hour this asks it two things, and a failed run (and GitHub's email about it)
+# is the alert:
+#   /health/ready   can chat work right now: the account database opens, the disk has
+#                   room, and the model provider accepts the key
+#   /health/alerts  did the last hour go badly: failed requests or turns, failed model
+#                   calls, slow turns
+# Both answer 503 with the reason, which the run prints. Neither needs a secret.
 on:
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch: {}
+
+env:
+  BACKEND: https://40-233-90-252.sslip.io
 
 jobs:
   ping:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Check backend health endpoint
+      - name: Can chat work right now
         run: |
-          curl -fsS --max-time 30 --retry 2 --retry-delay 5 \
-            -o /dev/null -w "status=%{http_code} time=%{time_total}s\n" \
-            https://40-233-90-252.sslip.io/health
+          status=$(curl -sS --max-time 30 --retry 2 --retry-delay 5 \
+            -o ready.json -w "%{http_code}" "$BACKEND/health/ready") || status=unreachable
+          echo "status=$status"; cat ready.json 2>/dev/null; echo
+          test "$status" = 200
+      - name: Did the last hour go badly
+        if: always()
+        run: |
+          status=$(curl -sS --max-time 30 --retry 2 --retry-delay 5 \
+            -o alerts.json -w "%{http_code}" "$BACKEND/health/alerts") || status=unreachable
+          echo "status=$status"; cat alerts.json 2>/dev/null; echo
+          test "$status" = 200

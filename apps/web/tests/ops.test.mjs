@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import ts from 'typescript';
+
+const source = await readFile(new URL('../src/lib/ops.ts', import.meta.url), 'utf8');
+const compiled = ts.transpileModule(source, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const ops = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
+
+const day = (overrides = {}) => ({
+  day: '2026-12-10', turns: 0, p50_seconds: null, p90_seconds: null, server_errors: 0, failed_turns: 0,
+  no_credit: 0, rate_limited: 0, model_calls: 0, model_failures: 0, input_tokens: 0, output_tokens: 0,
+  cost_usd: null, ...overrides,
+});
+
+test('a figure that does not exist is a dash, never a zero', () => {
+  assert.equal(ops.seconds(null), '–');
+  assert.equal(ops.cost(null), '–');
+  assert.equal(ops.seconds(4.25), '4.3 s');
+});
+
+test('a cost under a cent is not rounded away', () => {
+  assert.equal(ops.cost(0.0042), '$0.0042');
+  assert.equal(ops.cost(1.5), '$1.50');
+  assert.equal(ops.cost(0), '$0.00');
+});
+
+test('errors are failed requests plus chat turns that broke part-way', () => {
+  assert.equal(ops.errors(day({ server_errors: 2, failed_turns: 3 })), 5);
+});
+
+test('a day is labelled as the UTC day it is, wherever the browser is', () => {
+  assert.equal(ops.dayLabel('2026-12-10'), 'Thu 10 Dec');
+  assert.equal(ops.count(1234567), '1,234,567');
+});
+
+test('the last full day is yesterday, or the only day when there is one', () => {
+  const days = [day({ day: '2026-12-09' }), day({ day: '2026-12-10' })];
+  assert.equal(ops.lastFullDay(days).day, '2026-12-09');
+  assert.equal(ops.lastFullDay(days.slice(1)).day, '2026-12-10');
+  assert.equal(ops.lastFullDay([]), null);
+});

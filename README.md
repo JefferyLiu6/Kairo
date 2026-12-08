@@ -414,6 +414,7 @@ The full list is in [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 | `apps/web/src/` | React chat UI, calendar panel, approval card, decision trace panel |
 | `ARCHITECTURE.md` / `SECURITY.md` / `eval-report.md` | Deep architecture, security policy, and the offline suite's report |
 | `docs/BLIND_EVAL.md` / `docs/MODEL_DATE_TEST.md` / `docs/ideas/` | Blind eval method and every result, the model date test, and the 2.0 plan and design |
+| `docs/OPERATIONS.md` | Running it: logs, health checks, the hourly alert, the admin's operations page, Sentry and LangSmith |
 | `docs/archive/` | Documents from earlier versions: the orchestrator plan, the judge and monitoring write-ups, and individual fix notes. Not maintained |
 | `docker-compose.yml` | Demo deployment shape with backend, frontend, and persistent volumes |
 

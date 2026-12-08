@@ -88,6 +88,8 @@ cd ~/kairo && bash deploy/oracle/deploy.sh
 
 The first build takes a few minutes. Then open
 `https://<ip-with-dashes>.sslip.io/health`; it should show `{"status":"ok"}`.
+`/health/ready` goes further and says whether chat can work: it should show
+`"status":"ok"` with the storage, disk and model checks all `ok`.
 
 ## 5. Point Vercel at it
 
@@ -109,7 +111,13 @@ Once that works, suspend the Render service (Render dashboard â†’ the service â†
 ## Day to day
 
 - **Deploy new code**: `cd ~/kairo && bash deploy/oracle/deploy.sh`. Data is kept.
-- **Logs**: `bash ~/kairo/deploy/oracle/dc.sh logs -f backend`
+- **Logs**: `bash ~/kairo/deploy/oracle/dc.sh logs -f backend`. Each service
+  keeps at most 50 MB of them.
+- **Is it working, and how is it doing**: [OPERATIONS.md](OPERATIONS.md) covers
+  the health routes, the hourly alert email, the admin's operations page, Sentry
+  and LangSmith. To use them, add `ADMIN_EMAILS`, `MODEL_PRICES`, `SENTRY_DSN`
+  and the `LANGSMITH_*` settings to `~/kairo/.env.production` and run
+  `deploy.sh`.
 - **Back up**: in the Oracle console, open the instance's **Boot volume** and
   create a backup (Always Free includes 5 volume backups). For a file copy of
   just the data:

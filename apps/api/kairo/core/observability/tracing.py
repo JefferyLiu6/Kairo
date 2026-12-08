@@ -8,8 +8,10 @@ Env vars (read by the langsmith SDK):
   LANGSMITH_TRACING       true to send traces
   LANGSMITH_API_KEY       a "Tracing Only" key is enough
   LANGSMITH_PROJECT       kairo-dev locally, kairo-prod on Render
-  LANGSMITH_HIDE_INPUTS   true to drop message text from traces (use in production)
-  LANGSMITH_HIDE_OUTPUTS  true to drop reply text from traces (use in production)
+  LANGSMITH_HIDE_INPUTS   true to drop message text from traces
+  LANGSMITH_HIDE_OUTPUTS  true to drop reply text from traces
+
+Production traces carry the text (docs/OPERATIONS.md), and the privacy policy says so.
 
 Config objects and LLM clients are never recorded: they carry API keys.
 """
@@ -100,11 +102,8 @@ def mark_contract_error(stage: str) -> None:
     run.add_metadata({"contract_error_stage": stage})
 
 
-def tag_turn(config: Any) -> None:
-    """Attach searchable, non-identifying metadata to the current trace."""
-    run = get_current_run_tree()
-    if run is None:
-        return
+def turn_metadata(config: Any) -> dict[str, str]:
+    """What a turn's trace may be searched by: who and where as hashes, and the models it ran on."""
     user_id = getattr(config, "user_id", "") or ""
     session_id = getattr(config, "session_id", "") or ""
     metadata = {
@@ -115,4 +114,11 @@ def tag_turn(config: Any) -> None:
         "pm_model": getattr(config, "pm_model", None),
         "commit": (os.environ.get("RENDER_GIT_COMMIT") or "")[:7] or None,
     }
-    run.add_metadata({key: value for key, value in metadata.items() if value})
+    return {key: value for key, value in metadata.items() if value}
+
+
+def tag_turn(config: Any) -> None:
+    """Attach searchable, non-identifying metadata to the current trace."""
+    run = get_current_run_tree()
+    if run is not None:
+        run.add_metadata(turn_metadata(config))

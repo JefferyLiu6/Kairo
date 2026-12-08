@@ -13,6 +13,7 @@ export default defineConfig({
       "/personal-manager": apiOrigin,
       "/orchestrator": apiOrigin,
       "/auth": apiOrigin,
+      "/ops": apiOrigin,
     },
   },
 });

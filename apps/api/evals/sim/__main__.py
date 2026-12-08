@@ -11,7 +11,7 @@ A compressed week against a local Kairo (see evals/sim/local.py):
 
     python -m evals.sim init-local --name local1 --lives-from week1 \
                                    --model anthropic:<model> --kairo-model openai:gpt-4o-mini
-    python -m evals.sim week --name local1
+    python -m evals.sim week --name local1 [--trace]
 
 `init` writes each user's life (one model call per user). `session` is what a
 scheduler runs a few times a day. The model playing users is `provider:name`
@@ -66,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
     week.add_argument("--days", type=int, default=7)
     week.add_argument("--slots", default=",".join(DEFAULT_SLOTS), help="times of day users may drop in")
     week.add_argument("--chance", type=float, default=0.6, help="probability that each user opens Kairo in a slot")
+    week.add_argument("--trace", action="store_true",
+                      help="send every model call, with its text, to the LangSmith project kairo-sim-<name>")
     args = parser.parse_args(argv)
 
     load_dotenv(API_ROOT / ".env", override=False)
@@ -102,7 +104,8 @@ def main(argv: list[str] | None = None) -> int:
 
             with run.lock():
                 slots = run_week(run, brain, days=args.days, slots=tuple(args.slots.split(",")),
-                                 chance=args.chance, on_slot=progress)
+                                 chance=args.chance, on_slot=progress,
+                                 trace=f"kairo-sim-{args.name}" if args.trace else None)
             print(f"played {slots} slot(s); `report` and `transcripts` show the results", file=sys.stderr)
         elif args.command == "transcripts":
             path = run.dir / "transcripts.html"

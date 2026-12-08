@@ -10,7 +10,7 @@ type Props = {
   onStopAgent?: () => void;
   agentBusy?: boolean;
   onNewChat: () => void;
-  user?: { displayName: string; email: string; creditsRemaining: number; isDemo?: boolean };
+  user?: { displayName: string; email: string; creditsRemaining: number; isDemo?: boolean; isAdmin?: boolean };
   onLogout?: () => void;
 };
 
@@ -115,6 +115,13 @@ export function TopNav({
               <span className="sr-only"> {user.isDemo ? "in this demo" : "today"}</span>
             </span>
             <span className="topnav-user-name" title={user.email}>{user.displayName}</span>
+            {user.isAdmin && (
+              <Link to="/admin" className="topnav-action-btn" title="Operations" aria-label="Operations">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                </svg>
+              </Link>
+            )}
             <Link to="/account/security" className="topnav-action-btn" title="Account security" aria-label="Account security">
               <span aria-hidden="true">⚙</span>
             </Link>

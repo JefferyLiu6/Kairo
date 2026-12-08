@@ -301,6 +301,29 @@ def test_local_kairo_refuses_to_start_on_another_model(tmp_path, monkeypatch):
             pass
 
 
+def test_local_kairo_traces_in_full_only_when_asked(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai")
+    monkeypatch.setenv("LANGSMITH_API_KEY", "ls-key")
+    monkeypatch.setenv("LANGSMITH_HIDE_INPUTS", "true")
+    monkeypatch.delenv("LANGSMITH_PROJECT", raising=False)
+
+    with local.kairo_environment(tmp_path, TZ, "openai:gpt-4o-mini"):
+        assert os.environ["LANGSMITH_TRACING"] == "false"
+    with local.kairo_environment(tmp_path, TZ, "openai:gpt-4o-mini", trace="kairo-sim-local1"):
+        assert os.environ["LANGSMITH_TRACING"] == "true" and os.environ["LANGSMITH_PROJECT"] == "kairo-sim-local1"
+        assert os.environ["LANGSMITH_HIDE_INPUTS"] == "false" and os.environ["LANGSMITH_HIDE_OUTPUTS"] == "false"
+
+    assert os.environ["LANGSMITH_HIDE_INPUTS"] == "true" and "LANGSMITH_PROJECT" not in os.environ
+
+
+def test_local_kairo_does_not_trace_without_a_langsmith_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai")
+    monkeypatch.delenv("LANGSMITH_API_KEY", raising=False)
+    with pytest.raises(RunError, match="LANGSMITH_API_KEY"):
+        with local.kairo_environment(tmp_path, TZ, "openai:gpt-4o-mini", trace="kairo-sim-local1"):
+            pass
+
+
 def local_run(tmp_path, accounts, monkeypatch, count=2) -> Run:
     monkeypatch.setenv("OPENAI_API_KEY", "sk-openai")
     source = new_run(tmp_path, accounts, ScriptedBrain([]), count=count)

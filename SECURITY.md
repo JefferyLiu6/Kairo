@@ -307,7 +307,7 @@ details should stay out of responses.
 
 ## Personal Data in Logs
 
-Telemetry records carry no message text. The agent step log (`AGENT_TRACE`, on
+Telemetry records and the ops store carry no message text. The agent step log (`AGENT_TRACE`, on
 by default) does carry message, tool-argument and tool-result text, so it is
 redacted before it is written (`kairo/utils/redaction.py`):
 
@@ -318,6 +318,51 @@ redacted before it is written (`kairo/utils/redaction.py`):
 
 Names and other free text have no pattern to match and are still logged. Set
 `AGENT_TRACE=0` where the log must hold no personal data at all.
+
+Docker keeps at most 50 MB of each container's log (5 files of 10 MB), so what is
+logged is also bounded in how long it stays.
+
+## Operations Data and Who Receives It
+
+[docs/OPERATIONS.md](docs/OPERATIONS.md) describes each of these in full.
+
+- **The ops store** (`ops.db` in the data directory) holds one row for each
+  request, failed chat turn and model call: a time, a route pattern or model
+  name, a status, a duration and token counts. It holds no user id, address or
+  text, and rows are deleted after 30 days.
+- **The operations page** (`/admin`, served by `/ops/stats`) is for admins: a
+  signed-in, non-demo account whose email is in `ADMIN_EMAILS`. A signed-in
+  account's email is verified, so nobody can become an admin by registering a
+  listed address they do not control. Everyone else gets 403. The web app hides
+  the page from non-admins, and the route checks again.
+- **`/health/ready` and `/health/alerts` are public**, so that a monitor can read
+  them. They say whether the account database opens, whether the disk has room,
+  whether the model provider accepts the key, and how many requests, turns and
+  model calls failed in the last hour. They name no provider, model, key or user.
+  This is the one place a response says anything about an upstream provider. The
+  provider is asked at most once a minute, whoever calls.
+- **Sentry**, when `SENTRY_DSN` is set, receives each error's type, message and
+  stack trace, the route pattern, the server's name and the ERROR log line. It
+  is not sent request bodies, cookies, headers, query strings, addresses, the
+  account's email or network address, local variables, model inputs or outputs,
+  or earlier log lines. An error message is sent as written: one that quotes its
+  input carries that text, and a log line naming an account carries its internal
+  id.
+- **LangSmith**, when `LANGSMITH_TRACING=true`, receives every chat turn. While
+  Kairo is in beta, production sends the text in full: the user's messages, the
+  calendar, task, habit and remembered text shown to the model, the model's tool
+  calls, and the replies. Nothing is redacted first; the redaction the agent
+  step log gets does not apply. A stored private note is still never shown to a
+  model, so it is not re-sent, but the message in which the user said the
+  sensitive thing, and the model's proposal to save it, are in that turn's
+  trace. Traces carry a hash of the user id, not the email. The operator can
+  read them, and reads them only to find and fix faults. Deleting an account
+  does not delete its traces; the policy promises they are gone within one
+  year of the conversation, or sooner when the user asks. The privacy policy, the terms,
+  the signup form, the landing page and the demo banner all say this, in the
+  words of `BETA_NOTICE` (`apps/web/src/lib/site.ts`); change them together
+  with this setting. Set `LANGSMITH_HIDE_INPUTS=true` and
+  `LANGSMITH_HIDE_OUTPUTS=true` to send no text. API keys are never traced.
 
 ## Required Production Posture
 

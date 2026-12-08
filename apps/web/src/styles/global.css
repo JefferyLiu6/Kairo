@@ -4658,3 +4658,33 @@ body {
   padding: 8px; border: 0; background: transparent; color: var(--text2);
   font-size: 14px; text-decoration: underline; cursor: pointer;
 }
+
+/* ── Operations page (admins) ─────────────────────────────── */
+.ops-card { max-width: 980px; }
+.ops-note { color: var(--text2); font-size: 13px; line-height: 1.6; }
+.ops-heading { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
+.ops-quiet { color: var(--teal-dim); font-size: 14px; }
+.ops-alerts {
+  border: 1px solid var(--red); border-radius: var(--radius-sm); background: var(--red-bg);
+  color: var(--red); padding: 12px 16px; font-size: 14px; line-height: 1.6;
+}
+.ops-alerts ul { margin: 4px 0 0 18px; }
+.ops-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.ops-tiles > div {
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); padding: 12px 14px;
+}
+.ops-tiles dt { color: var(--text2); font-size: 12px; }
+.ops-tiles dd { margin-top: 4px; color: var(--text); font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ops-range { display: flex; gap: 8px; }
+.ops-range-btn {
+  padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-pill);
+  background: transparent; color: var(--text2); font: inherit; font-size: 13px; cursor: pointer;
+}
+.ops-range-btn[aria-pressed="true"] { border-color: var(--teal); background: var(--teal-bg); color: var(--teal-dim); }
+.ops-table-wrap { overflow-x: auto; }
+.ops-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ops-table th, .ops-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+.ops-table th:first-child { text-align: left; }
+.ops-table thead th { color: var(--text2); font-weight: 500; }
+.ops-table tbody th { color: var(--text); font-weight: 500; }
+.ops-bad { color: var(--red); font-weight: 600; }
