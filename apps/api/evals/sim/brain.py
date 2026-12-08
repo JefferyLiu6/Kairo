@@ -62,7 +62,7 @@ class LLMBrain:
         if not name:
             raise ValueError("model is provider:name, e.g. anthropic:<model> or openai:<model>")
         self.model = model
-        llm = build_llm(provider, name, None, base_url)
+        llm = build_llm(provider, name, None, base_url, counted=False)   # it plays a user; it is not Kairo's model
         # Current Claude models reject a forced tool call, which LangChain's default structured output
         # uses; native structured outputs (json_schema) work on all of them. Playing a user is chat,
         # so low effort keeps thinking short; room in max_tokens so thinking never cuts the JSON off.

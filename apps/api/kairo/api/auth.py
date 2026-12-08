@@ -149,6 +149,21 @@ def require_user(request: Request) -> User:
     return user
 
 
+def is_admin(user: User) -> bool:
+    """Whether this account may see the operator's pages: its email is in ADMIN_EMAILS
+    (comma-separated). A signed-in account's email is verified, so listing an address is enough;
+    a demo account is never an admin."""
+    listed = {email.strip().lower() for email in os.environ.get("ADMIN_EMAILS", "").split(",") if email.strip()}
+    return not user.is_demo and user.email.strip().lower() in listed
+
+
+def require_admin(request: Request) -> User:
+    user = require_user(request)
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return user
+
+
 # ── Models ────────────────────────────────────────────────────────────────────
 
 class SignupRequest(BaseModel):
@@ -191,6 +206,7 @@ class UserResponse(BaseModel):
     display_name: str
     is_demo: bool = False
     credits_remaining: int = 0
+    is_admin: bool = False
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -248,6 +264,7 @@ def login(req: LoginRequest, request: Request, response: Response) -> UserRespon
         display_name=user.display_name,
         is_demo=False,
         credits_remaining=user.credits_remaining,
+        is_admin=is_admin(user),
     )
 
 
@@ -268,6 +285,7 @@ def me(request: Request) -> UserResponse:
         display_name=user.display_name,
         is_demo=user.is_demo,
         credits_remaining=user.credits_remaining,
+        is_admin=is_admin(user),
     )
 
 

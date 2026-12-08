@@ -88,6 +88,15 @@ credits, reply times, approval cards shown, approved and rejected, how many
 goals users said were done, their trust and whether they would return, and
 then every friction point users wrote, with the session it came from.
 
+To read the sessions themselves:
+
+```bash
+cd apps/api && uv run python -m evals.sim transcripts --name week1
+```
+
+`transcripts.html` shows each user's sessions as conversations, with what the
+user meant and expected next to each message, approval cards, and the diary.
+
 That report is where analysis starts. `events.jsonl` has every event, one per
 line, keyed by user, session, date and day:
 
@@ -104,6 +113,46 @@ Because each message carries the intent behind it, you can compare what a user
 meant with what Kairo did, which real usage data cannot show. Kairo's own
 records for the same turns (decision log, audit, approvals) are under each sim
 account's user id on the server.
+
+## A compressed week, locally
+
+The online run follows real time, so a week takes a week. To play all seven days
+at once, run the same users against a local Kairo whose clock is moved to each
+session:
+
+```bash
+cd apps/api && uv run python -m evals.sim init-local --name local1 --lives-from week1 \
+  --model anthropic:<model> --kairo-model openai:gpt-4o-mini
+uv run python -m evals.sim week --name local1
+```
+
+- The real app runs inside the simulator's process, with its own data under
+  `artifacts/sim/local1/kairo-data/`. Production is not touched; the accounts
+  are new local ones, made for the users of `--lives-from`.
+- Each day has three slots (08:30, 13:00, 20:30, set with `--slots`), and each
+  user drops in with probability `--chance`. Kairo, the users, the daily credit
+  refill and approval expiry all see the slot's time.
+- `--kairo-model` must be what production runs on. Kairo picks a provider from
+  the keys in the environment, so the local run hides every other provider's key
+  from it and stops if Kairo would run on anything else. Its key, `MODEL` and
+  `OPENAI_BASE_URL` go in `apps/api/.env`, as on the server.
+- A stopped week resumes at the first slot that did not finish.
+- `week --trace` sends every model call of the week to the LangSmith project
+  `kairo-sim-<name>`, with the full text of each prompt, tool call and reply. It
+  needs `LANGSMITH_API_KEY` in `apps/api/.env` and is off without the flag. A
+  trace shows what the decision log leaves out: what each model was shown, what
+  it proposed, and why a proposal was sent back. Each turn is a run named
+  `turn`, tagged with a hash of the user's id (`user_id` in the run's `users/`
+  files, SHA-256, first 16 characters), so a trace can be matched to a line of
+  `events.jsonl` by user and time. The calls of the model playing the users
+  are in the same project, as runs of their own. Traces carry the session's
+  simulated time, not the time the week was played.
+- Per-address rate limits are raised locally, since every user shares one
+  address there.
+
+`report` and `transcripts` work on local runs as on online ones.
+
+Only one process can play a run at a time; a second one stops with an error.
 
 ## Cost
 

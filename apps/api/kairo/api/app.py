@@ -38,6 +38,10 @@ from kairo.agents.approvals.flow import approve_pm_request, reject_pm_request
 from kairo.core.domain.session import normalize_pm_session_id
 from kairo.storage.user_store import User, consume_user_credit, init_users_db
 from kairo.api.auth import is_valid_csrf_token, require_user, router as auth_router
+from kairo.api.health import router as health_router
+from kairo.api.ops import RecordRequests, router as ops_router
+from kairo.core.observability.errors import configure_error_tracking
+from kairo.storage import ops_store
 
 _log = logging.getLogger(__name__)
 
@@ -51,6 +55,8 @@ def _load_dotenv_if_available() -> None:
 
 
 _load_dotenv_if_available()
+# Before the app is made, so the web framework is instrumented from its first request.
+configure_error_tracking()
 
 
 @contextlib.asynccontextmanager
@@ -58,6 +64,7 @@ async def _lifespan(application: FastAPI):
     from kairo.core.observability.agent_trace import ensure_agent_trace_logging
     ensure_agent_trace_logging()
     init_users_db(_service_data_dir())
+    ops_store.start(_service_data_dir())
     interval = _calendar_background_sync_seconds()
     if interval > 0:
         global _calendar_auto_sync_thread
@@ -71,6 +78,7 @@ async def _lifespan(application: FastAPI):
     print("  http://localhost:5173  ← open this in your browser")
     print("=" * 56 + "\n")
     yield
+    ops_store.stop()
     _calendar_auto_sync_stop.set()
     try:
         from kairo.utils.sync_executor import shutdown_sync_workers
@@ -93,6 +101,8 @@ app = FastAPI(
     openapi_url=api_schema_url(os.environ.get("API_DOCS", "")),
 )
 app.include_router(auth_router)
+app.include_router(health_router)
+app.include_router(ops_router)
 
 # ── CORS ──────────────────────────────────────────────────────────────────────
 # Credentials (cookies) must never be paired with a wildcard origin — the browser
@@ -165,6 +175,9 @@ async def _csrf_middleware(request: Request, call_next):
     if request.url.path.startswith(("/auth/", "/personal-manager/", "/orchestrator/")):
         response.headers["Cache-Control"] = "no-store"
     return response
+
+# Added last, so it is outermost: it times the whole request and sees the status the client got.
+app.add_middleware(RecordRequests)
 
 # ── Rate limiting ─────────────────────────────────────────────────────────────
 # SQLite-backed limits survive process restarts. A high-scale multi-worker setup
@@ -427,11 +440,6 @@ class GoogleCalendarEventPatchRequest(BaseModel):
 
 # ── Routes ────────────────────────────────────────────────────────────────────
 
-@app.get("/health")
-def health():
-    return {"status": "ok"}
-
-
 @app.post("/personal-manager/chat", response_model=PMChatResponse)
 def pm_chat(req: PMChatRequest, request: Request):
     user = require_user(request)
@@ -470,6 +478,7 @@ async def pm_stream(req: PMChatRequest, request: Request):
                 yield f"data: {payload}\n\n"
         except Exception:
             _log.exception("pm_stream error for user %s", user.id)
+            ops_store.record_failed_turn("/personal-manager/stream")
             payload = json.dumps({"type": "error", "data": "An internal error occurred."}, ensure_ascii=False)
             yield f"data: {payload}\n\n"
 
@@ -535,13 +544,18 @@ async def orchestrator_stream(req: PMChatRequest, request: Request):
 
     async def _turn_events():
         """(stream line, reply text it adds) for each event of the turn."""
-        async for kind, value in astream_graph(req.message, config):
-            if kind == "progress":
-                yield turns.sse({"progress": value}), ""
-            elif kind == "token":
-                yield turns.sse({"token": value}), value
-            elif kind == "outcome":
-                yield turns.sse({"outcome": value}), ""
+        try:
+            async for kind, value in astream_graph(req.message, config):
+                if kind == "progress":
+                    yield turns.sse({"progress": value}), ""
+                elif kind == "token":
+                    yield turns.sse({"token": value}), value
+                elif kind == "outcome":
+                    yield turns.sse({"outcome": value}), ""
+        except Exception:
+            # The reply has started, so the request still answers 200; this is the turn's only trace as a failure.
+            ops_store.record_failed_turn("/orchestrator/stream")
+            raise
 
     if key:
         run = turns.start(user.id, key, _turn_events(),

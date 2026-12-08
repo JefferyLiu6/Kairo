@@ -7,6 +7,7 @@ export type AuthUser = {
   displayName: string;
   isDemo: boolean;
   creditsRemaining: number;
+  isAdmin: boolean;
 };
 
 type AuthContextValue = {

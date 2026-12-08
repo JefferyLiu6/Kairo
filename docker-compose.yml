@@ -1,5 +1,13 @@
 name: kairo
 
+# Docker keeps every line a container prints, with no limit, unless told otherwise. Each
+# service keeps at most 5 files of 10 MB, so its log cannot fill the disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   backend:
     build:
@@ -38,6 +46,13 @@ services:
       RATE_LIMIT_RPM: "${RATE_LIMIT_RPM:-60}"
       USER_DAILY_CREDITS: "${USER_DAILY_CREDITS:-10}"
       API_DOCS: "${API_DOCS:-false}"
+
+      # ── Operations ────────────────────────────────────────────────────────────
+      # Who may open the operations page, where errors are reported, and what a model costs.
+      ADMIN_EMAILS: "${ADMIN_EMAILS:-}"
+      SENTRY_DSN: "${SENTRY_DSN:-}"
+      SENTRY_ENVIRONMENT: "${SENTRY_ENVIRONMENT:-production}"
+      MODEL_PRICES: "${MODEL_PRICES:-}"
       PM_DEMO_RATE_LIMIT_RPM: "${PM_DEMO_RATE_LIMIT_RPM:-20}"
       PM_DEMO_RATE_LIMIT_DAILY: "${PM_DEMO_RATE_LIMIT_DAILY:-100}"
       AUTH_SIGNUP_RATE_LIMIT_RPM: "${AUTH_SIGNUP_RATE_LIMIT_RPM:-5}"
@@ -68,6 +83,7 @@ services:
       - pm_vault:/vault
 
     restart: unless-stopped
+    logging: *logging
 
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8766/health')"]
@@ -87,6 +103,7 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+    logging: *logging
 
 volumes:
   pm_data:

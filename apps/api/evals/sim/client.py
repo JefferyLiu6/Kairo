@@ -50,13 +50,15 @@ class KairoClient:
     def __init__(self, base_url: str, session_token: str, timezone: str, *,
                  http: Optional[httpx.Client] = None, timeout: float = 180.0) -> None:
         """`http` replaces the HTTP client (tests pass one bound to a fake or in-process server)."""
+        self._owns_http = http is None
         self._http = http or httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout)
         self._http.cookies.set("kairo_session", session_token)
         self._http.headers.update({"X-Timezone": timezone, "User-Agent": "kairo-sim/1"})
         self._csrf = ""
 
     def close(self) -> None:
-        self._http.close()
+        if self._owns_http:
+            self._http.close()
 
     def csrf(self) -> str:
         if not self._csrf:

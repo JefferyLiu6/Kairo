@@ -159,33 +159,39 @@ def has_api_key(provider: str, api_key: Optional[str]) -> bool:
 
 
 def build_llm(provider: str, model: str, api_key: Optional[str], base_url: Optional[str], *,
-              timeout: Optional[int] = None, max_retries: Optional[int] = None):
+              timeout: Optional[int] = None, max_retries: Optional[int] = None, counted: bool = True):
     """
     Build the appropriate LangChain LLM with timeout wired in.
     Centralises LLM construction so all agents get consistent behaviour.
 
     `timeout` (seconds) and `max_retries` override the defaults for a call that is not worth
     waiting long for. Ollama's client does not retry, so `max_retries` has no effect there.
+    Every call the model makes is recorded in the ops store (model, duration, tokens, failure),
+    unless `counted` is false: a model that is not Kairo's own, such as one playing a user in an
+    eval, is not part of what the service did.
     """
+    from kairo.core.observability.model_calls import ModelCallRecorder
+
     timeout = timeout if timeout is not None else llm_timeout()
     retries: dict[str, Any] = {} if max_retries is None else {"max_retries": max_retries}
+    counting: dict[str, Any] = {"callbacks": [ModelCallRecorder(model)]} if counted else {}
 
     if provider == "ollama":
         from langchain_ollama import ChatOllama
-        kwargs = ollama_chat_kwargs(model, base_url, api_key)
+        kwargs = {**ollama_chat_kwargs(model, base_url, api_key), **counting}
         kwargs["request_timeout"] = timeout
         return ChatOllama(**kwargs)
 
     if provider == "anthropic":
         from langchain_anthropic import ChatAnthropic
-        kwargs: dict[str, Any] = {"model": model, "max_tokens": 4096, "timeout": timeout, **retries}
+        kwargs: dict[str, Any] = {"model": model, "max_tokens": 4096, "timeout": timeout, **retries, **counting}
         if api_key:
             kwargs["api_key"] = api_key
         return ChatAnthropic(**kwargs)
 
     # Default: OpenAI-compatible
     from langchain_openai import ChatOpenAI
-    kwargs = {"model": model, "timeout": timeout, **retries}
+    kwargs = {"model": model, "timeout": timeout, **retries, **counting}
     if api_key:
         kwargs["api_key"] = api_key
     if base_url:

@@ -1,3 +1,4 @@
+import type { OpsStats } from "./lib/ops";
 import type { ScheduleData } from "./types";
 
 // Production support: set VITE_API_BASE=/api and proxy through Vercel rewrites.
@@ -61,6 +62,8 @@ export type AuthUser = {
   displayName: string;
   isDemo: boolean;
   creditsRemaining: number;
+  /** Whether the server lists this account as an admin. It decides what is shown; the server decides what is served. */
+  isAdmin: boolean;
 };
 
 function _parseUser(data: {
@@ -69,6 +72,7 @@ function _parseUser(data: {
   display_name: string;
   is_demo?: boolean;
   credits_remaining?: number;
+  is_admin?: boolean;
 }): AuthUser {
   return {
     id: data.id,
@@ -76,6 +80,7 @@ function _parseUser(data: {
     displayName: data.display_name,
     isDemo: data.is_demo ?? false,
     creditsRemaining: data.credits_remaining ?? 0,
+    isAdmin: data.is_admin ?? false,
   };
 }
 
@@ -159,6 +164,14 @@ export async function confirmAccountEmail(token: string, password: string, verif
   _csrfToken = "";
   window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
   return result;
+}
+
+/** The service's last `days` days and what has gone wrong in the last hour. Admins only. */
+export async function fetchOpsStats(days: number): Promise<OpsStats> {
+  const res = await apiFetch(`/ops/stats?days=${days}`);
+  if (res.status === 403) throw new Error("This page is for admins.");
+  if (!res.ok) throw new Error("Could not load the figures. Try again.");
+  return (await res.json()) as OpsStats;
 }
 
 export type SecurityStatus = { email_verified: boolean; mfa_enabled: boolean; recovery_codes_remaining: number };

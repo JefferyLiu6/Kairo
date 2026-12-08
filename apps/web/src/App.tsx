@@ -13,6 +13,7 @@ import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { LandingPage } from "./pages/LandingPage";
 import { AccountRecoveryPage } from "./pages/AccountRecoveryPage";
 import { SecurityPage } from "./pages/SecurityPage";
+import { OpsPage } from "./pages/OpsPage";
 import { AuthPage } from "./pages/AuthPage";
 import { PrivacyPage, TermsPage } from "./pages/LegalPage";
 import { BETA_NOTICE } from "./lib/site";
@@ -418,6 +419,7 @@ export default function App() {
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/account/security" element={<ProtectedRoute><SecurityPage /></ProtectedRoute>} />
+        <Route path="/admin" element={<ProtectedRoute><OpsPage /></ProtectedRoute>} />
         <Route path="/demo" element={<ProtectedRoute demo>{null}</ProtectedRoute>} />
         <Route
           path="/app/*"
