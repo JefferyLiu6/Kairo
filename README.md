@@ -326,7 +326,7 @@ verify their email after upgrading; demo accounts keep working without email.
 
 The tests and the smoke test do not require API keys. Web chat
 (`/orchestrator/stream`) runs on the agent graph and needs a configured
-provider; it is measured on `gpt-4o-mini`.
+provider; it runs on `gpt-6-luna` by default ([why](docs/MODEL_DATE_TEST.md#moving-to-gpt-6-luna-2026-12-08)).
 
 ## Demo Prompts
 

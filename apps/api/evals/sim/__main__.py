@@ -10,7 +10,7 @@ Run simulated users against the online Kairo.
 A compressed week against a local Kairo (see evals/sim/local.py):
 
     python -m evals.sim init-local --name local1 --lives-from week1 \
-                                   --model anthropic:<model> --kairo-model openai:gpt-4o-mini
+                                   --model anthropic:<model> --kairo-model openai:gpt-6-luna
     python -m evals.sim week --name local1 [--trace]
 
 `init` writes each user's life (one model call per user). `session` is what a

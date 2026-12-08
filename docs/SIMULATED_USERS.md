@@ -122,7 +122,7 @@ session:
 
 ```bash
 cd apps/api && uv run python -m evals.sim init-local --name local1 --lives-from week1 \
-  --model anthropic:<model> --kairo-model openai:gpt-4o-mini
+  --model anthropic:<model> --kairo-model openai:gpt-6-luna
 uv run python -m evals.sim week --name local1
 ```
 

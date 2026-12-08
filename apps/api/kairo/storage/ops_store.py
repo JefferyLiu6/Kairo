@@ -134,7 +134,7 @@ def record_model_call(model: str, *, ok: bool, ms: float, input_tokens: int = 0,
 
 def model_prices(raw: Optional[str] = None) -> dict[str, tuple[float, float]]:
     """US dollars per million input and output tokens for each model, from MODEL_PRICES:
-    `{"gpt-4o-mini": [0.15, 0.6]}`. Prices change and are not built in; a model without one has no cost."""
+    `{"gpt-6-luna": [0.1, 0.5]}`. Prices change and are not built in; a model without one has no cost."""
     raw = os.environ.get("MODEL_PRICES", "") if raw is None else raw
     if not raw.strip():
         return {}
