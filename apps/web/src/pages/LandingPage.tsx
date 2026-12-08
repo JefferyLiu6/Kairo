@@ -3,7 +3,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { EntryBrand } from "./EntryBrand";
 import { WalkthroughLink } from "../components/WalkthroughLink";
 import { LegalFooter } from "./LegalPage";
-import { REPO_URL } from "../lib/site";
+import { BETA_NOTICE, REPO_URL } from "../lib/site";
 
 export function LandingPage() {
   const { user, loading } = useAuth();
@@ -24,7 +24,8 @@ export function LandingPage() {
             </div>
             <WalkthroughLink />
           </div>
-          <small>The demo opens a temporary workspace with sample data.</small>
+          <small>The demo opens a temporary workspace with sample data. {BETA_NOTICE} See
+            the <Link to="/privacy">privacy policy</Link>.</small>
           <p className="entry-built"><strong>How it’s built</strong>
             LangGraph agent · approval-gated actions · 1,500+ tests
             ·&nbsp;<a href={REPO_URL} target="_blank" rel="noopener">GitHub <span className="sr-only">(opens in a new tab)</span></a>

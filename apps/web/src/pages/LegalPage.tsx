@@ -28,8 +28,39 @@ const contact = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
 
 export function PrivacyPage() {
   return <LegalPage title="Privacy policy">
-    <p>Kairo is a planning assistant run as an independent project. This page says what it stores
-      about you, who else receives it, and how to take it with you or delete it.</p>
+    <p>Kairo is a planning assistant run as an independent project, and it is in beta. This page says
+      what it stores about you, who else receives it, who can read it, and how to take it with you or
+      delete it.</p>
+
+    <section className="entry-legal-notice" aria-labelledby="beta">
+      <h2 id="beta">Kairo is in beta: your conversations are recorded and can be read</h2>
+      <p>While Kairo is in beta, every conversation is recorded in full so that its faults can be found
+        and fixed. Read this part before you use it.</p>
+      <ul>
+        <li><strong>What is recorded.</strong> Every message you send to Kairo and every reply, word for
+          word, including anything you write to Kairo for your journal. With each one, whatever Kairo
+          showed the AI model in order to answer: the parts of your schedule, tasks, habits and notes
+          that it used, and the facts it remembers about you.</li>
+        <li><strong>Sensitive things are recorded too.</strong> If you tell Kairo something private,
+          such as a health, money or relationship matter, the message you wrote is recorded like any
+          other. Nothing is taken out of a message before it is recorded.</li>
+        <li><strong>Where the record is kept.</strong> At LangSmith, a service run by LangChain, Inc.,
+          which is separate from the server that holds your account. A record is not labelled with your
+          name or email address, but it is not anonymous: anything you wrote in a message, and
+          anything Kairo remembers about you that it used, is in it as written.</li>
+        <li><strong>Who can read it.</strong> The person who runs Kairo, to work out why the assistant
+          got something wrong. Kairo does not sell these records, give anyone else access to them, or
+          use them to train AI models.</li>
+        <li><strong>Demo sessions are recorded in the same way.</strong></li>
+        <li><strong>How long a record is kept.</strong> For no longer than one year from the
+          conversation, and then it is removed.</li>
+        <li><strong>Deleting your account does not delete these records.</strong> They stay at LangSmith
+          until that year is up. To have yours removed sooner, write to {contact}.</li>
+      </ul>
+      <p><strong>What this means for you:</strong> do not put anything into Kairo that you would not want
+        the person running it to read. If that does not suit you, please do not use the beta.</p>
+      <p>When the beta ends, or this recording changes, this page and the date at the top will say so.</p>
+    </section>
 
     <h2>What Kairo stores</h2>
     <ul>
@@ -48,10 +79,13 @@ export function PrivacyPage() {
     <p>Kairo sets one cookie, which keeps you signed in. It has no advertising and no analytics tracking.</p>
 
     <h2>Who else receives your data</h2>
-    <p>Kairo sends your data to other services only to do what you ask of it.</p>
+    <p>Kairo sends your data to other services to do what you ask of it and, during the beta, to find
+      and fix its faults.</p>
     <ul>
       <li><strong>An AI model provider (OpenAI or Anthropic).</strong> Your message, and the parts of
         your schedule, tasks and notes needed to answer it, are sent to produce a reply.</li>
+      <li><strong>LangSmith,</strong> which keeps the record of your conversations described at the top
+        of this page.</li>
       <li><strong>Google,</strong> if you connect Google Calendar: events are read from your calendar,
         and changes you make or approve are written to it.</li>
       <li><strong>A web search provider,</strong> when answering needs a search: the search words are
@@ -64,22 +98,36 @@ export function PrivacyPage() {
     </ul>
     <p>Your data is not sold, and Kairo does not use it to train models.</p>
 
+    <h2>Who can read it</h2>
+    <p>The person who runs Kairo has access to the server, so they are able to read what is stored on
+      it, and during the beta they can read the recorded conversations at LangSmith. They look at them
+      to find and fix faults, and for no other purpose. Kairo gives no one else access.</p>
+
     <h2>How it is protected</h2>
     <p>Your data is kept on one server. Passwords are hashed, sign-in sessions are stored as hashes,
       and authenticator secrets and calendar tokens are encrypted. Your other records are stored on
       the server’s disk without separate encryption. Connections to Kairo use HTTPS.</p>
 
     <h2>How long it is kept</h2>
-    <p>Your data is kept until you delete it or your account. A temporary demo account expires after
-      24 hours and is deleted afterwards. A backup of the server made before a deletion can still
-      hold a copy for a limited time; backups are used only to recover from a failure.</p>
+    <ul>
+      <li><strong>On Kairo’s server:</strong> until you delete it or your account. A temporary demo
+        account expires after 24 hours and is deleted afterwards.</li>
+      <li><strong>In a backup:</strong> a backup of the server made before a deletion can still hold a
+        copy for a limited time. Backups are used only to recover from a failure.</li>
+      <li><strong>Recorded conversations at LangSmith:</strong> for no longer than one year from the
+        conversation. Deleting your account, or a demo account expiring, does not remove them
+        sooner.</li>
+    </ul>
 
     <h2>Your choices</h2>
     <ul>
-      <li><strong>Take a copy.</strong> In the app, open Account security and choose Download my data.</li>
-      <li><strong>Delete everything.</strong> In Account security, choose Delete my account. Your
-        account and everything stored in it are deleted, and Kairo’s access to a connected calendar
-        is ended.</li>
+      <li><strong>Take a copy.</strong> In the app, open Account security and choose Download my data.
+        The copy holds what is on Kairo’s server; it does not include the records at LangSmith.</li>
+      <li><strong>Delete everything on Kairo’s server.</strong> In Account security, choose Delete my
+        account. Your account and everything Kairo stores in it are deleted, and Kairo’s access to a
+        connected calendar is ended.</li>
+      <li><strong>Have your recorded conversations removed.</strong> Write to {contact} from the email
+        address of your account.</li>
       <li><strong>Disconnect your calendar</strong> at any time from the schedule panel. Kairo asks
         Google to end its access and deletes its copy of your events.</li>
       <li><strong>Ask.</strong> For anything else about your data, write to {contact}.</li>
@@ -99,8 +147,8 @@ export function TermsPage() {
     <p>These are the terms for using Kairo. By creating an account or starting a demo, you agree to them.</p>
 
     <h2>What Kairo is</h2>
-    <p>Kairo is a planning assistant run as an independent project. It is offered as it is, may
-      change, and may be unavailable or discontinued.</p>
+    <p>Kairo is a planning assistant run as an independent project, and it is in beta. It is offered
+      as it is, may change, and may be unavailable or discontinued.</p>
 
     <h2>Your account</h2>
     <p>You need to be at least 13 to use Kairo. Give an email address you can read, keep your password
@@ -108,9 +156,11 @@ export function TermsPage() {
       your account.</p>
 
     <h2>Your content</h2>
-    <p>What you put into Kairo stays yours. You let Kairo store and process it only to provide the
-      service to you, which includes sending it to the services named in
-      the <Link to="/privacy">privacy policy</Link>.</p>
+    <p>What you put into Kairo stays yours. You let Kairo store and process it to provide the
+      service to you and, during the beta, to find and fix its faults. That includes sending it to the
+      services named in the <Link to="/privacy">privacy policy</Link>, and it includes your
+      conversations being recorded in full and read by the person who runs Kairo, as that policy
+      describes.</p>
 
     <h2>Fair use</h2>
     <p>Do not use Kairo to break the law, to try to get at other people’s data, or to overload or

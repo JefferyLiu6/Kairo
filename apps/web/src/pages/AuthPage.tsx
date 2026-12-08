@@ -3,6 +3,7 @@ import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 
 import { EntryBrand } from "./EntryBrand";
+import { BETA_NOTICE } from "../lib/site";
 
 export function AuthPage({ signup = false }: { signup?: boolean }) {
   const { user, loading, login, signup: createAccount } = useAuth();
@@ -83,8 +84,8 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
             {error && <div role="alert" className="entry-error">{error}
               {error.startsWith("Verify your email") && <> <Link to="/verify-email/request">Resend verification email</Link></>}
             </div>}
-            {signup && <small>By creating an account you agree to the <Link to="/terms">terms of use</Link> and
-              the <Link to="/privacy">privacy policy</Link>.</small>}
+            {signup && <small>{BETA_NOTICE} By creating an account you agree to this, to
+              the <Link to="/terms">terms of use</Link> and to the <Link to="/privacy">privacy policy</Link>.</small>}
             <button className="auth-submit" disabled={busy}>{busy ? "Please wait…" : factorStep ? "Verify and sign in" : signup ? "Create account" : "Sign in"}</button>
             {factorStep && <button className="entry-back" type="button" disabled={busy}
               onClick={() => { setFactorStep(false); setCode(""); setPassword(""); setError(""); }}>Back to sign in</button>}

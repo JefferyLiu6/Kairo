@@ -107,3 +107,10 @@
   .entry-features { gap: 22px; }
   .entry-auth { padding: 16px; }
 }
+
+/* The part of a policy to read first. */
+.entry-legal-notice {
+  margin-block: 28px 8px; padding: 4px 22px 14px;
+  border: 1px solid var(--entry-teal); border-left-width: 5px; border-radius: 10px; background: #f1f7f3;
+}
+.entry-legal-notice h2 { margin-top: 18px; }
