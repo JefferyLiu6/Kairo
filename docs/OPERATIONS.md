@@ -85,7 +85,7 @@ Below the figures, the page has four sections. Each is an `/ops/` route in
 `kairo/api/admin.py`, and all of it is kept in `admin.db` in the data directory
 (`kairo/storage/admin_store.py`).
 
-**Emergency switches.** Three parts of the service can be turned off and back on
+**Emergency switches.** Four parts of the service can be turned off and back on
 without a deploy. A switch takes effect on the next request and touches nothing
 anyone has stored.
 
@@ -94,11 +94,14 @@ anyone has stored.
 | New accounts | `/auth/signup` answers 503: "Kairo is not taking new accounts right now." |
 | Demo | `/auth/demo` answers 503 |
 | Chat | The three chat routes answer 503 before a credit is spent: "Kairo is paused for maintenance." |
+| Reminder emails | No reminder is sent. Account security says they are paused, and a chat reply that stores a task with a due time says an email may not be sent. Nothing answers 503. |
 
 Use them when cost is running away or something is being abused. A refused
 request is a 503, so it counts as an error in the figures and in
 `/health/alerts`: while chat is off and people are trying to use it, the hourly
-check fails and emails you, which is the reminder to turn it back on.
+check fails and emails you, which is the reminder to turn it back on. The
+reminder-email switch refuses no request, so nothing alerts you that it is
+off: the page showing it as Off is the only sign.
 
 **Accounts.** Type an account's exact email to see how it stands: name, when it
 was created and last used, whether its email is verified, whether it is disabled
@@ -180,11 +183,50 @@ does not delete its traces at LangSmith.
 
 API keys are never traced (`tests/graph/test_graph_tracing.py`).
 
+## Reminder emails
+
+An account that has turned reminder emails on (Account security; they are off
+until then) is emailed when one of its tasks with a due time comes due. The code
+is `kairo/api/reminders.py`, and [SECURITY.md](../SECURITY.md) says what is
+stored and sent.
+
+- **It needs account email to work**: `AUTH_EMAIL_PROVIDER`, `AUTH_EMAIL_FROM`,
+  `AUTH_PUBLIC_URL` and the Brevo key or SMTP settings
+  ([AUTHENTICATION.md](AUTHENTICATION.md)). Without them nobody can turn
+  reminders on: the switch says they are not available on this server.
+- **How to check that mail arrives.** Turn reminders on for your own account.
+  That sends "Kairo reminder emails are on" to its address, and the switch only
+  stays on if the provider took the message. If nothing reaches the inbox or the
+  spam folder, look at Brevo's transactional log for that message. Then ask
+  Kairo "remind me at <a few minutes from now> to test reminders" and wait for it.
+- **The loop** runs in the backend process and makes a pass every
+  `REMINDER_CHECK_SECONDS`. There is one backend process; a second one sharing
+  the data directory would send each reminder twice as often as not, so run the
+  loop in one only (set `REMINDER_CHECK_SECONDS=0` in the others).
+- **After a restart or an outage** it carries on from `reminders.db` in the data
+  directory. A reminder up to an hour old is sent and says it is late; an older
+  one is recorded as missed and not sent.
+- **When the provider refuses mail** the log says `Reminder email delivery
+  failed (<kind of error>); it will be tried again`, once a minute, with no
+  address or title. It is retried for an hour.
+- **Limits.** One account is sent at most `REMINDER_DAILY_LIMIT` reminders in 24
+  hours and the whole service `REMINDER_DAILY_LIMIT_TOTAL`. Brevo's free plan
+  delivers 300 emails a day for everything, so the total is set below that to
+  leave room for verification and password mail. When the total is reached the
+  log says `Reminder emails reached the service's daily limit`, and the
+  reminders that came due are not sent later.
+- **To stop them at once**, turn off *Reminder emails* under Emergency switches.
+  To see what happened to one account's reminders, its export has them in
+  `reminders.json`; `reminders.db` holds the same, by account id.
+
 ## Settings
 
 | Setting | What it does | Default |
 |---|---|---|
 | `ADMIN_EMAILS` | Accounts that may open `/admin`, comma-separated; each also needs two-step sign-in on | none |
+| `REMINDER_CHECK_SECONDS` | How often tasks that came due are looked for; 0 turns the reminder loop off | 60 |
+| `REMINDER_DAILY_LIMIT` | Reminder emails one account is sent in 24 hours | 20 |
+| `REMINDER_DAILY_LIMIT_TOTAL` | Reminder emails the whole service sends in 24 hours | 200 |
 | `FEEDBACK_RATE_LIMIT_HOURLY` | Replies one user may report as wrong in an hour | 20 |
 | `MODEL_PRICES` | `{"model": [input, output]}` in US dollars per million tokens | none, so no cost is shown |
 | `SENTRY_DSN` | Where errors are sent | unset, so nothing is sent |

@@ -39,7 +39,7 @@ async function _isCsrfRejection(res: Response): Promise<boolean> {
 async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   const method = (init?.method ?? "GET").toUpperCase();
   const preauth = ["/auth/login", "/auth/signup", "/auth/demo", "/auth/verification/request",
-    "/auth/verification/confirm", "/auth/password/forgot", "/auth/password/reset"].includes(path);
+    "/auth/verification/confirm", "/auth/password/forgot", "/auth/password/reset", "/auth/reminders/off"].includes(path);
   if (!preauth && _CSRF_METHODS.includes(method) && !_csrfToken) await authCsrf();
   const res = await _send(path, init);
   if (!preauth && (res.status === 401 || await _isCsrfRejection(res))) {
@@ -212,6 +212,22 @@ export const fetchSecurity = () => accountRequest<SecurityStatus>("/auth/securit
 export const setupMfa = (password: string) => accountRequest<{ secret: string; otpauth_uri: string }>("/auth/mfa/setup", { password });
 export const updateMfa = (action: "enable" | "disable" | "recovery", password: string, code: string) =>
   accountRequest<{ mfa_enabled: boolean; recovery_codes: string[] }>(`/auth/mfa/${action}`, { password, code });
+
+/** Whether reminder emails are on for the account, and what they would be sent by. */
+export type ReminderStatus = {
+  on: boolean;
+  email: string;          // where they are sent
+  timezone: string;       // the zone due times are read in: the one this browser last reported
+  daily_limit: number;    // the most reminders one account is sent in 24 hours
+  available: boolean;     // false when the server has no way to send mail
+  paused: boolean;        // true while the Kairo team has reminder emails stopped for everyone
+};
+export const fetchReminders = () => accountRequest<ReminderStatus>("/auth/reminders");
+/** Turn reminder emails on or off. Turning them on sends one email that says so. */
+export const setReminders = (on: boolean) => accountRequest<ReminderStatus>("/auth/reminders", { on });
+/** Turn reminder emails off with the token from the link in one of them. Needs no sign-in. */
+export const turnOffRemindersFromEmail = (token: string) =>
+  accountRequest<{ detail: string }>("/auth/reminders/off", { token });
 
 /** Everything the account holds, as a zip. Asks for the password again, and a code when MFA is on. */
 export async function exportAccount(password: string, code: string): Promise<{ blob: Blob; filename: string }> {

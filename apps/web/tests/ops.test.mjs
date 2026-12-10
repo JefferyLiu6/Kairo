@@ -51,6 +51,7 @@ test('a stored time is worded in UTC, and a missing one is a dash', () => {
 test('an admin action reads as words, with a switch by its title and an account by its id', () => {
   const entry = (action, target = '', detail = '') => ({ at: '', admin_email: 'a@example.com', action, target, detail });
   assert.equal(ops.logLine(entry('switch.off', 'signups')), 'Turned off new accounts');
+  assert.equal(ops.logLine(entry('switch.on', 'reminders')), 'Turned back on reminder emails');
   assert.equal(ops.logLine(entry('account.disable', '1a2b3c')), 'Disabled an account 1a2b3c');
   assert.equal(ops.logLine(entry('stats.view', '', '7 days')), 'Read the figures (7 days)');
   assert.equal(ops.logLine(entry('something.new', 'x')), 'something.new x');

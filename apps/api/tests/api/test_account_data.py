@@ -114,7 +114,7 @@ def test_export_holds_the_accounts_records_and_no_credentials(client):
 def test_export_of_an_account_with_nothing_in_it(client):
     _signed_in(client)
     files = _archive(_post(client, "export"))
-    assert set(files) == {"README.txt", "account.json", "reported.json"}
+    assert set(files) == {"README.txt", "account.json", "reported.json", "reminders.json"}
 
 
 @pytest.mark.parametrize("action", ["export", "delete"])
@@ -189,7 +189,7 @@ def test_the_address_can_sign_up_again_and_starts_empty(client):
 
     second = _signed_in(client)
     assert second.id != first.id
-    assert set(_archive(_post(client, "export"))) == {"README.txt", "account.json", "reported.json"}
+    assert set(_archive(_post(client, "export"))) == {"README.txt", "account.json", "reported.json", "reminders.json"}
 
 
 def test_deleting_one_account_leaves_another_alone(client):

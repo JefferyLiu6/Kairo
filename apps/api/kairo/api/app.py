@@ -41,6 +41,7 @@ from kairo.api.admin import router as admin_router
 from kairo.api.auth import is_valid_csrf_token, refuse_if_off, require_user, router as auth_router
 from kairo.api.health import router as health_router
 from kairo.api.ops import RecordRequests, router as ops_router
+from kairo.api import reminders
 from kairo.core.observability.errors import configure_error_tracking
 from kairo.core.observability.tracing import turn_metadata
 from kairo.storage import admin_store, ops_store
@@ -75,12 +76,14 @@ async def _lifespan(application: FastAPI):
             target=_calendar_auto_sync_loop, daemon=True,
         )
         _calendar_auto_sync_thread.start()
+    reminders.start(_service_data_dir())
     print("\n" + "=" * 56)
     print("  Kairo")
     print("  http://localhost:5173  ← open this in your browser")
     print("=" * 56 + "\n")
     yield
     ops_store.stop()
+    reminders.stop()
     _calendar_auto_sync_stop.set()
     try:
         from kairo.utils.sync_executor import shutdown_sync_workers
@@ -106,6 +109,7 @@ app.include_router(auth_router)
 app.include_router(health_router)
 app.include_router(ops_router)
 app.include_router(admin_router)
+app.include_router(reminders.router)
 
 # ── CORS ──────────────────────────────────────────────────────────────────────
 # Credentials (cookies) must never be paired with a wildcard origin — the browser
@@ -150,7 +154,7 @@ app.add_middleware(
 
 _CSRF_EXEMPT_PATHS = {
     "/auth/signup", "/auth/login", "/auth/demo", "/auth/verification/request",
-    "/auth/verification/confirm", "/auth/password/forgot", "/auth/password/reset",
+    "/auth/verification/confirm", "/auth/password/forgot", "/auth/password/reset", reminders.OFF_PATH,
 }
 
 app.add_middleware(CalendarTimezoneMiddleware)

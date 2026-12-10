@@ -156,6 +156,13 @@ What holds for every turn:
   Approval prompts, unconfirmed writes and refused messages are sent as
   written. The user reads the rewording; turn memory keeps the draft, so
   wording cannot change a later decision. `KAIRO_VOICE=off` turns it off.
+- **A reply says whether a reminder email will come.** When a turn stores a
+  task with a due time, `respond` adds one line from the account's setting
+  (`kairo/tools/reminders.py`): an email will be sent, or reminder emails are
+  off and none will. The voice model is not shown that line, and it is sent as
+  written. The emails are sent by a loop in the API process
+  (`kairo/api/reminders.py`) that looks each minute for tasks that came due and
+  keeps its record in `reminders.db` (`kairo/storage/reminder_store.py`).
 - **One parse.** The arguments are the command. Nothing re-reads text
   afterwards, so there is no trigger phrase and no regex extraction on this
   path.

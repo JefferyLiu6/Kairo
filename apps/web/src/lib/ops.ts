@@ -75,7 +75,9 @@ export function lastFullDay(days: OpsDay[]): OpsDay | null {
   return days.length >= 2 ? days[days.length - 2] : days[days.length - 1] ?? null;
 }
 
-const SWITCH_TITLES: Record<string, string> = { signups: "New accounts", demo: "Demo", chat: "Chat" };
+const SWITCH_TITLES: Record<string, string> = {
+  signups: "New accounts", demo: "Demo", chat: "Chat", reminders: "Reminder emails",
+};
 
 export function switchTitle(name: string): string {
   return SWITCH_TITLES[name] ?? name;

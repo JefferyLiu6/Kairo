@@ -94,6 +94,25 @@ test('email recovery sends public JSON requests without acquiring a session', as
   assert.equal(calls[0].options.headers.get('Content-Type'), 'application/json');
 });
 
+test('the link in a reminder email turns reminders off without a session, and the switch needs one', async (t) => {
+  const module = await api();
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push({ url, options });
+    if (url === '/auth/csrf') return json({ csrf_token: 'signed-token' });
+    return json({ detail: 'Reminder emails are off for this account.', on: true });
+  });
+  await module.turnOffRemindersFromEmail('token-from-the-email');
+  assert.deepEqual(calls.map(c => c.url), ['/auth/reminders/off']);
+  assert.deepEqual(JSON.parse(calls[0].options.body), { token: 'token-from-the-email' });
+  assert.equal(calls[0].options.headers.get('X-CSRF-Token'), null);
+
+  await module.setReminders(true);
+  assert.deepEqual(calls.map(c => c.url).slice(1), ['/auth/csrf', '/auth/reminders']);
+  assert.equal(calls[2].options.headers.get('X-CSRF-Token'), 'signed-token');
+  assert.deepEqual(JSON.parse(calls[2].options.body), { on: true });
+});
+
 test('login submits the second factor and never treats its rejection as a session', async (t) => {
   const module = await api();
   let payload;

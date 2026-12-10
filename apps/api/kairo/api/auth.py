@@ -1,6 +1,6 @@
 """Auth endpoints: signup, login, logout, /me, /csrf, /demo."""
 from __future__ import annotations
-from kairo.utils.clock import local_today
+from kairo.utils.clock import local_today, request_zone_name
 
 import logging
 import hashlib
@@ -139,7 +139,7 @@ def get_current_user(request: Request) -> User | None:
     token = request.cookies.get("kairo_session")
     if not token:
         return None
-    return get_session_user(_data_dir(), token)
+    return get_session_user(_data_dir(), token, zone=request_zone_name())
 
 
 def require_user(request: Request) -> User:
@@ -268,7 +268,7 @@ def login(req: LoginRequest, request: Request, response: Response) -> UserRespon
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     except identity.IdentityUnavailable as exc:
         raise HTTPException(status_code=503, detail="Account security is temporarily unavailable") from exc
-    user = get_session_user(data_dir, token)
+    user = get_session_user(data_dir, token, zone=request_zone_name())
     if user is None:
         raise HTTPException(status_code=401, detail="Sign in again")
     _set_auth_cookie(response, token)

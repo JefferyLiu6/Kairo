@@ -59,7 +59,9 @@ CREATE TABLE IF NOT EXISTS users (
     demo_expires_at TEXT,
     credits_remaining INTEGER NOT NULL DEFAULT 10,
     credits_reset_on TEXT,
-    disabled_at     TEXT            -- set while an admin has the account disabled
+    disabled_at     TEXT,           -- set while an admin has the account disabled
+    timezone        TEXT,           -- the IANA zone the account's browser last reported
+    reminders_on_at TEXT            -- when reminder emails were turned on; NULL while they are off
 );
 
 CREATE TABLE IF NOT EXISTS auth_sessions (
@@ -97,6 +99,8 @@ def init_users_db(data_dir: str) -> None:
         "ALTER TABLE users ADD COLUMN credits_remaining INTEGER NOT NULL DEFAULT 10",
         "ALTER TABLE users ADD COLUMN credits_reset_on TEXT",
         "ALTER TABLE users ADD COLUMN disabled_at TEXT",
+        "ALTER TABLE users ADD COLUMN timezone TEXT",
+        "ALTER TABLE users ADD COLUMN reminders_on_at TEXT",
     ):
         try:
             conn.execute(stmt)
@@ -301,6 +305,66 @@ def set_account_disabled(data_dir: str, user_id: str, disabled: bool) -> bool:
     return changed
 
 
+# ── Reminder emails ───────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class ReminderSettings:
+    """What an account has chosen about reminder emails, and the zone its times are read in."""
+    on_since: Optional[datetime]    # when reminder emails were turned on; None while they are off
+    timezone: Optional[str]         # the IANA zone the account's browser last reported; None if never seen
+    is_demo: bool
+
+    @property
+    def on(self) -> bool:
+        return self.on_since is not None
+
+
+@dataclass(frozen=True)
+class ReminderAccount:
+    """An account that is to be sent reminder emails."""
+    id: str
+    email: str
+    on_since: datetime
+    timezone: Optional[str]
+
+
+def reminder_settings(data_dir: str, user_id: str) -> Optional[ReminderSettings]:
+    """The account's reminder settings; None if there is no such account."""
+    if not os.path.exists(os.path.join(data_dir, "users.db")):
+        return None             # a caller with no accounts at all (a script, a test) is not given an empty database
+    with _conn(data_dir) as db:
+        row = db.execute("SELECT reminders_on_at, timezone, COALESCE(is_demo, 0) AS is_demo FROM users WHERE id = ?",
+                         (user_id,)).fetchone()
+    if row is None:
+        return None
+    on_since = datetime.fromisoformat(row["reminders_on_at"]) if row["reminders_on_at"] else None
+    return ReminderSettings(on_since=on_since, timezone=row["timezone"], is_demo=bool(row["is_demo"]))
+
+
+def set_reminders(data_dir: str, user_id: str, on: bool) -> bool:
+    """Turn the account's reminder emails on or off. Turning them on when they are on keeps the
+    time they were first turned on. False if there is no such account."""
+    with _conn(data_dir) as db:
+        if on:
+            return db.execute("UPDATE users SET reminders_on_at = COALESCE(reminders_on_at, ?), updated_at = ? "
+                              "WHERE id = ?", (_now(), _now(), user_id)).rowcount == 1
+        return db.execute("UPDATE users SET reminders_on_at = NULL, updated_at = ? WHERE id = ?",
+                          (_now(), user_id)).rowcount == 1
+
+
+def accounts_to_remind(data_dir: str) -> list[ReminderAccount]:
+    """Every account with reminder emails on that can be written to: a real account with a verified
+    email that no admin has disabled."""
+    with _conn(data_dir) as db:
+        rows = db.execute(
+            "SELECT u.id, u.email, u.reminders_on_at, u.timezone FROM users u "
+            "JOIN account_security s ON s.user_id = u.id AND s.email_verified = 1 "
+            "WHERE u.reminders_on_at IS NOT NULL AND COALESCE(u.is_demo, 0) = 0 AND u.disabled_at IS NULL "
+            "ORDER BY u.id").fetchall()
+    return [ReminderAccount(id=row["id"], email=row["email"], on_since=datetime.fromisoformat(row["reminders_on_at"]),
+                            timezone=row["timezone"]) for row in rows]
+
+
 def delete_user(data_dir: str, user_id: str) -> None:
     """Delete the account. Its sessions, account links, authenticator, recovery codes and
     chat threads go with it; what it stored outside users.db is the caller's to erase."""
@@ -368,8 +432,12 @@ def create_session(data_dir: str, user_id: str, *, db: sqlite3.Connection | None
     return raw_token
 
 
-def get_session_user(data_dir: str, raw_token: str) -> Optional[User]:
-    """Look up a session by raw token. Returns User if valid and not expired."""
+def get_session_user(data_dir: str, raw_token: str, zone: Optional[str] = None) -> Optional[User]:
+    """Look up a session by raw token. Returns User if valid and not expired.
+
+    `zone` is the IANA timezone the request came from, if it named one. It is kept on the account,
+    so a time the user gave ("4pm") can be placed when they are not online. A demo has none kept.
+    """
     token_hash = _hash_token(raw_token)
     now = _now()
     with _conn(data_dir) as db:
@@ -393,6 +461,8 @@ def get_session_user(data_dir: str, raw_token: str) -> Optional[User]:
             "UPDATE auth_sessions SET last_seen_at = ? WHERE token_hash = ?",
             (now, token_hash),
         )
+        if zone and not row["is_demo"]:
+            db.execute("UPDATE users SET timezone = ? WHERE id = ? AND timezone IS NOT ?", (zone, row["id"], zone))
         # Read after the refill, so a client that stops sending at zero sees the new day's credits.
         _refill_daily_credits(db, row["id"])
         credits = db.execute(

@@ -27,6 +27,15 @@
   on a task or event picked by id uses a fixed list of English words. In other
   languages a proposal is not cross-checked, and a non-English event title has
   lost a name in testing.
+- Reminders are email only, for tasks with a due time, and only for an account
+  that turned them on. There is no browser or phone notification, and a
+  calendar event or a task due on a day with no time is not reminded. A reminder
+  can be up to a minute late in normal running, is not sent at all if it cannot
+  go out within an hour, and Kairo does not know whether an email it handed to
+  the mail provider reached the inbox. A due time is read in the timezone the
+  account's browser last reported. The reminder email is in English.
+- Only a web chat reply says whether a reminder email will be sent. The
+  assistant cannot turn reminders on or answer questions about the setting.
 - Not built yet: forgetting a remembered fact, changing a task's due date, and
   completing a task from the task list in the web app.
 - The blind eval uses simulated personas. It has not been scored on real

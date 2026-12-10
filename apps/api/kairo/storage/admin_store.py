@@ -31,6 +31,7 @@ SWITCHES: dict[str, str] = {
     "signups": "Kairo is not taking new accounts right now. Please try again later.",
     "demo": "The demo is closed right now. Please try again later.",
     "chat": "Kairo is paused for maintenance. Nothing you have stored is affected. Please try again later.",
+    "reminders": "Reminder emails are paused right now. Your tasks keep their due times.",
 }
 
 _SCHEMA = """

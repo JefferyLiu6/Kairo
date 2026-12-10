@@ -16,7 +16,9 @@ Do not enter SMTP credentials when choosing the Brevo provider.
 
 1. Create a free account at <https://www.brevo.com/> and complete its onboarding.
    The published free plan includes 300 emails per day; account approval and sender
-   requirements still apply. Verification, recovery and security notices share that quota.
+   requirements still apply. Verification, recovery and security notices share that quota
+   with reminder emails, which are held to `REMINDER_DAILY_LIMIT_TOTAL` a day (200) so
+   they cannot use it up ([OPERATIONS.md](OPERATIONS.md#reminder-emails)).
 2. In Brevo, open **Settings → Senders, Domains, IPs → Senders → Add a sender**.
    Use **Kairo** as the name and an address you control. Complete sender verification.
    Authenticate your own sending domain for reliable public delivery; a verified
