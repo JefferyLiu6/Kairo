@@ -19,6 +19,12 @@ def calendar_zone() -> ZoneInfo:
         return ZoneInfo("America/Toronto")
 
 
+def request_zone_name() -> str | None:
+    """The IANA zone the request in progress named in X-Timezone; None if it named none, or none that exists."""
+    zone = _request_zone.get()
+    return zone.key if zone is not None else None
+
+
 def local_now() -> datetime:
     return datetime.now(calendar_zone())
 

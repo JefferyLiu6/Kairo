@@ -13,6 +13,7 @@ import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { LandingPage } from "./pages/LandingPage";
 import { AccountRecoveryPage } from "./pages/AccountRecoveryPage";
 import { SecurityPage } from "./pages/SecurityPage";
+import { RemindersOffPage } from "./pages/ReminderEmails";
 import { OpsPage } from "./pages/OpsPage";
 import { AuthPage } from "./pages/AuthPage";
 import { PrivacyPage, TermsPage } from "./pages/LegalPage";
@@ -417,6 +418,7 @@ export default function App() {
         <Route path="/verify-email/request" element={<AccountRecoveryPage key="resend" mode="resend" />} />
         <Route path="/verify-email" element={<AccountRecoveryPage key="verify" mode="verify" />} />
         <Route path="/reset-password" element={<AccountRecoveryPage key="reset" mode="reset" />} />
+        <Route path="/reminders/off" element={<RemindersOffPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/account/security" element={<ProtectedRoute><SecurityPage /></ProtectedRoute>} />

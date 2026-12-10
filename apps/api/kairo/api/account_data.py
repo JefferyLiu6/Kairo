@@ -13,11 +13,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from kairo.storage import admin_store, idempotency, identity
+from kairo.storage import admin_store, idempotency, identity, reminder_store
 from kairo.storage.calendar_store import list_calendar_accounts
 from kairo.storage.control_store import pm_db_path
 from kairo.storage.store import pm_dir
-from kairo.storage.user_store import User, list_threads, user_created_at
+from kairo.storage.user_store import User, list_threads, reminder_settings, user_created_at
 from kairo.tools.calendar.service import CalendarService
 
 # Files in the account's directory that are the user's own records, readable as they are.
@@ -26,8 +26,11 @@ _PLAIN_SUFFIXES = {".json", ".md", ".txt"}
 _README = """\
 Kairo data export
 
-account.json   Your account: email, name, when it was created, your chat threads.
+account.json   Your account: email, name, when it was created, your chat threads, the
+               time zone your browser last reported and whether reminder emails are on.
 reported.json  Replies you reported as wrong: your message, Kairo's reply and your note.
+reminders.json Reminder emails of the last 30 days: the task's id, when it was due and
+               what happened (sent, or why it was not).
 files/         Records Kairo keeps as files: your schedule, tasks, private notes
                and the profile of what it remembers about you.
 tables/        Records Kairo keeps in its database, one file per table: chat
@@ -50,6 +53,10 @@ def export_account(data_dir: str, user: User) -> bytes:
         archive.writestr("README.txt", _README)
         archive.writestr("account.json", _json(_account_record(data_dir, user)))
         archive.writestr("reported.json", _json(admin_store.feedback_from(data_dir, user.id)))
+        archive.writestr("reminders.json", _json([
+            {"task_id": one.task_id, "due": one.due, "due_at": one.due_at.isoformat(), "status": one.status,
+             "settled_at": one.settled_at.isoformat() if one.settled_at else None}
+            for one in reminder_store.reminders_of(data_dir, user.id)]))
         directory = Path(pm_dir(user.id, data_dir))
         if directory.is_dir():
             for path in sorted(directory.rglob("*")):
@@ -72,6 +79,7 @@ def erase_account_data(data_dir: str, user_id: str) -> None:
             service.disconnect_google_account(account.id)
     idempotency.forget_user(data_dir, user_id)
     admin_store.forget_user(data_dir, user_id)
+    reminder_store.forget_user(data_dir, user_id)
     directory = pm_dir(user_id, data_dir)
     if os.path.isdir(directory):
         shutil.rmtree(directory)
@@ -79,6 +87,7 @@ def erase_account_data(data_dir: str, user_id: str) -> None:
 
 def _account_record(data_dir: str, user: User) -> dict[str, Any]:
     security = identity.status(data_dir, user.id)
+    reminders = reminder_settings(data_dir, user.id)
     return {
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "id": user.id,
@@ -88,6 +97,8 @@ def _account_record(data_dir: str, user: User) -> dict[str, Any]:
         "email_verified": security["email_verified"],
         "authenticator_enabled": security["mfa_enabled"],
         "credits_remaining": user.credits_remaining,
+        "timezone": reminders.timezone if reminders else None,
+        "reminder_emails_on_since": reminders.on_since.isoformat() if reminders and reminders.on_since else None,
         "chat_threads": [
             {"id": thread.id, "title": thread.title, "created_at": thread.created_at,
              "last_active_at": thread.last_active_at}

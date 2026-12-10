@@ -4707,6 +4707,18 @@ body {
 .security-card input[readonly] { font-family: monospace; }
 .security-section { border-top: 1px solid var(--border); padding-top: 20px; }
 .security-section h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--text); }
+.auth-form label.security-switch { flex-direction: row; align-items: center; gap: 10px; color: var(--text); cursor: pointer; }
+.auth-form .security-switch input {
+  appearance: none; flex: none; position: relative; width: 40px; height: 22px; padding: 0;
+  border-radius: 999px; background: var(--border); cursor: pointer; transition: background 0.15s;
+}
+.auth-form .security-switch input::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+  border-radius: 50%; background: white; transition: transform 0.15s;
+}
+.auth-form .security-switch input:checked { background: var(--accent); border-color: var(--accent); }
+.auth-form .security-switch input:checked::after { transform: translateX(18px); }
+.auth-form .security-switch input:disabled { opacity: 0.5; cursor: default; }
 .auth-danger {
   padding: 10px 16px; border: 1px solid var(--red); border-radius: 8px;
   background: transparent; color: var(--red); font-size: 14px; font-weight: 500; cursor: pointer;

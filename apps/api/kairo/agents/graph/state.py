@@ -23,7 +23,8 @@ Each field has one kind of writer:
     swept                                  sweep (which may also start a plan, for a part that was left undone)
     asked                                  whichever node asked the user a new question
     draft                                  respond (the reply as the records give it; what the models read next turn)
-    reply, wording                         voice (the reply as the user reads it, and whether it was reworded)
+    postscript                             respond (the draft's last line that is never reworded, if it has one)
+    reply, wording                        voice (the reply as the user reads it, and whether it was reworded)
     route                                  the node that just ran, to pick the next one
 
 The list fields are appended to, never replaced, so nodes cannot erase each
@@ -73,6 +74,7 @@ class GraphState(TypedDict, total=False):
 
     asked: bool                               # a new question was put to the user this turn
     draft: str
+    postscript: str                           # whether a reminder email will be sent; "" when the turn stored no timed task
     reply: str
     wording: str                              # "reworded", or "as written (<why>)"
     route: str

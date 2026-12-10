@@ -65,13 +65,21 @@ export function PrivacyPage() {
     <h2>What Kairo stores</h2>
     <ul>
       <li><strong>Your account.</strong> Your email address, display name and a hash of your password,
-        never the password itself. If you turn on an authenticator, its secret is stored encrypted.</li>
+        never the password itself. If you turn on an authenticator, its secret is stored encrypted.
+        The time zone your browser last reported is kept too, so that a time you give, such as 4 PM,
+        is your 4 PM when you are not online.</li>
       <li><strong>What you put in.</strong> Your schedule, tasks, habits, journal entries and notes, and
         the messages you exchange with Kairo.</li>
       <li><strong>What Kairo keeps to do its job.</strong> Facts and preferences it remembers about you,
         the changes it proposed and whether you approved them, and a record of what it did.</li>
       <li><strong>A connected calendar.</strong> If you connect Google Calendar, Kairo stores encrypted
         access tokens and a copy of your events.</li>
+      <li><strong>Reminder emails, if you turn them on.</strong> They are off until you turn them on in
+        Account security. While they are on, Kairo emails you when a task with a due time comes due.
+        It stores that they are on and since when, and for each reminder the task’s internal
+        identifier, when it was due and whether the email was sent. That record does not hold the
+        task’s title. For the link in each email that turns reminders off, Kairo keeps a scrambled
+        form of the link, not the link itself.</li>
       <li><strong>Sign-in and abuse limits.</strong> Your sign-in sessions, and counters that limit
         how often an account or network address can make requests. The counters hold a hash of the
         address, not the address.</li>
@@ -103,8 +111,11 @@ export function PrivacyPage() {
         and changes you make or approve are written to it.</li>
       <li><strong>A web search provider,</strong> when answering needs a search: the search words are
         sent. Kairo asks you first when a search looks like it contains private details.</li>
-      <li><strong>Brevo,</strong> which delivers account email: your address and the message, such as a
-        verification link or a security notice.</li>
+      <li><strong>Brevo,</strong> which delivers Kairo’s email: your address and the message, such as a
+        verification link or a security notice. If you turn on reminder emails, each reminder goes
+        through Brevo as well: your address, the task’s title, which is also the subject line, and
+        when it is due. Brevo keeps its own record of the email it delivers, which can include the
+        subject line and the text, and the person who runs Kairo can see that record.</li>
       <li><strong>Vercel and Oracle Cloud,</strong> which host the web app and the server.</li>
       <li><strong>Your browser’s speech service,</strong> if you use voice input. Your browser, not
         Kairo, turns speech into text and may send the audio to its maker.</li>
@@ -126,7 +137,8 @@ export function PrivacyPage() {
       <li><strong>Disable an account</strong> that breaks the terms, which signs it out and stops it
         signing in but deletes nothing, or <strong>delete an account</strong> when its owner asks.
         You are sent an email whenever either happens to your account.</li>
-      <li><strong>Pause sign-ups, the demo or chat</strong> for everyone, for example during a fault.</li>
+      <li><strong>Pause sign-ups, the demo, chat or reminder emails</strong> for everyone, for example
+        during a fault.</li>
     </ul>
 
     <h2>How it is protected</h2>
@@ -146,6 +158,10 @@ export function PrivacyPage() {
       <li><strong>Error reports at Sentry:</strong> until Sentry’s retention period ends.</li>
       <li><strong>Replies you reported:</strong> for 90 days, or until you delete your account if that
         is sooner.</li>
+      <li><strong>The record of reminder emails:</strong> each entry for 30 days, and the scrambled
+        form of an email’s turn-off link for 90 days, or until you delete your account if that is
+        sooner. A reminder that was sent stays in your own mailbox, and in Brevo’s record for as
+        long as Brevo keeps it.</li>
       <li><strong>The record of what the person who runs Kairo did:</strong> for one year. It names an
         account only by its internal identifier, so after an account is deleted it no longer points
         to anyone.</li>
@@ -162,6 +178,9 @@ export function PrivacyPage() {
         to {contact} from the email address of your account and it will be deleted for you.</li>
       <li><strong>Have your recorded conversations removed.</strong> Write to {contact} from the email
         address of your account.</li>
+      <li><strong>Turn reminder emails on or off</strong> in Account security. They are off unless
+        you turned them on. Every reminder email also has a link that turns them off without
+        signing in.</li>
       <li><strong>Disconnect your calendar</strong> at any time from the schedule panel. Kairo asks
         Google to end its access and deletes its copy of your events.</li>
       <li><strong>Ask.</strong> For anything else about your data, write to {contact}.</li>
@@ -204,7 +223,7 @@ export function TermsPage() {
     <p>Kairo uses AI models. It can misread a request, leave part of one out, or get a date or a
       detail wrong. Read what it proposes before you approve it, and check what it tells you. Do not
       rely on it for medical, legal or financial decisions, or as your only record of something
-      that must not be missed.</p>
+      that must not be missed. A reminder email can arrive late, be filed as spam or not arrive.</p>
 
     <h2>No guarantee</h2>
     <p>Kairo comes without warranties of any kind. It may lose data or be unavailable. Download a

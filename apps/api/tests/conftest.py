@@ -18,6 +18,8 @@ time.tzset()
 # Tests never send LangSmith traces, even when .env turns tracing on.
 os.environ["LANGSMITH_TRACING"] = "false"
 os.environ.pop("LANGCHAIN_TRACING_V2", None)
+# No test starts the reminder loop by starting the app; the ones about reminders make each pass themselves.
+os.environ["REMINDER_CHECK_SECONDS"] = "0"
 load_dotenv(_REPO_ROOT / ".env", override=False)
 
 

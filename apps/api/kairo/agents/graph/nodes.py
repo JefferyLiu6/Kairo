@@ -47,6 +47,7 @@ from kairo.storage.control_store import append_conversation_turn, expire_due_app
 from kairo.storage.decision_log import log_orchestrator_turn
 from kairo.storage.working_memory import clear_active_working_memory, load_active_working_memory, save_working_memory
 from kairo.tools.receipts import collecting, read_back_reply
+from kairo.tools.reminders import reply_note as reminder_note
 from kairo.utils.clock import local_now
 
 logger = logging.getLogger(__name__)
@@ -704,8 +705,11 @@ def _lines(state: GraphState) -> list[str]:
 async def respond(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
     """The reply as the records give it: what was read back from storage, then approval prompts, then
     anything else to say."""
-    lines = [*_lines(state), _park(state, _config(config)) or ""]
-    return {"draft": "\n".join(line for line in lines if line) or "I wasn't able to do that."}
+    cfg = _config(config)
+    # A task stored with a due time: whether an email will be sent when it is due (kairo/tools/reminders.py).
+    reminder = reminder_note(state.get("receipts", []), _ids(cfg)[0], cfg.data_dir, state["now"])
+    lines = [*_lines(state), _park(state, cfg) or "", reminder]
+    return {"draft": "\n".join(line for line in lines if line) or "I wasn't able to do that.", "postscript": reminder}
 
 
 async def voice(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
@@ -713,19 +717,23 @@ async def voice(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
     the replies that are never reworded, if the model fails, or if the rewording changed what it says."""
     cfg = _config(config)
     draft, receipts = state["draft"], state.get("receipts", [])
+    # The postscript ends the draft and is never reworded: whether an email will be sent is a promise,
+    # and nothing compares a rewording of it with what is true. Only the lines before it are reworded.
+    postscript = state.get("postscript", "")
+    body = draft[:len(draft) - len(postscript)].rstrip("\n") if postscript else draft
     kept = "voice is off" if not voice_enabled() else sent_as_written(receipts, state.get("approvals", []))
     if kept is None and looks_like_injection(state["message"]):
         kept = "refusal"           # a message that was refused is not shown to another model
     if kept is None:
         try:
-            reworded = reword(cfg, VOICE, voice_input(state["message"], draft))
+            reworded = reword(cfg, VOICE, voice_input(state["message"], body))
         except Exception:
             logger.exception("the voice model failed; the reply is sent as written")
             kept = "model failed"
         else:
-            kept = changed_the_facts(draft, reworded, receipts)
+            kept = changed_the_facts(body, reworded, receipts)
             if kept is None:
-                return {"reply": reworded, "wording": "reworded"}
+                return {"reply": "\n".join(part for part in (reworded, postscript) if part), "wording": "reworded"}
             logger.warning("rewording refused (%s); the reply is sent as written", kept)
     return {"reply": draft, "wording": f"as written ({kept})"}
 

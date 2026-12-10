@@ -203,7 +203,7 @@ def test_deleting_an_account_takes_its_email_typed_again_and_the_admins_own_pass
 def test_a_switch_turns_sign_ups_and_the_demo_off_and_back_on(client):
     admin(client)
     assert [(s["name"], s["off"], s["changed_by"]) for s in client.get("/ops/switches").json()["switches"]] == [
-        ("signups", False, None), ("demo", False, None), ("chat", False, None)]
+        ("signups", False, None), ("demo", False, None), ("chat", False, None), ("reminders", False, None)]
     assert post(client, "/ops/switches/everything", {"off": True}).status_code == 404
 
     for name in ("signups", "demo"):

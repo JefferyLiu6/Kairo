@@ -78,6 +78,9 @@ protection.
   require `Content-Type: application/json`; supplied browser Origins must match
   the request origin or an explicit `CORS_ORIGINS` entry. Non-browser clients
   without an Origin header may authenticate using JSON.
+- `POST /auth/reminders/off` is exempt in the same way and under the same two
+  conditions. It is the link in a reminder email, used by someone who is not
+  signed in, and all it can do is turn that account's reminder emails off.
 
 CSRF tokens contain a random nonce and an HMAC-SHA256 signature, with the
 opaque HttpOnly session cookie as a per-session key and a CSRF-specific domain
@@ -179,18 +182,64 @@ Kairo uses a simple account-level credit system to control public-demo cost.
 Credits and the date of the last refill are stored on the user row in
 `users.db`. This is cost control, not a billing system.
 
+## Reminder Emails
+
+An account can ask to be emailed when a task with a due time comes due
+(`kairo/api/reminders.py`). A task due on a day with no time is not emailed, and
+neither is a calendar event.
+
+- **Off until the account turns them on**, with the switch on Account security
+  (`POST /auth/reminders`, CSRF required, limited to five times an hour). Turning
+  them on first sends one email saying so; if the mail provider does not take
+  it, they stay off. A demo account cannot turn them on.
+- **Every email has a link that turns them off without signing in.** The token
+  is in the URL fragment, so it reaches no server log on the way to the page;
+  the page posts it to `POST /auth/reminders/off`, limited to ten tries in
+  fifteen minutes per address. Only a SHA-256 hash of the token is stored, for
+  90 days. Whoever holds a link can turn that account's reminder emails off and
+  do nothing else.
+- **What is sent to the mail provider** (Brevo in production): the account's
+  address, the task's title, which is also the subject line, and its due time.
+  Brevo keeps its own record of delivered email, which the operator can see.
+- **What is stored.** On the user row in `users.db`: when reminders were turned
+  on (empty while they are off) and the IANA timezone the account's browser last
+  sent in `X-Timezone`. The timezone is saved for every registered account at
+  sign-in and on each request, not only for those with reminders on; a demo's is
+  not saved. In `reminders.db` (`kairo/storage/reminder_store.py`): for each
+  reminder the account id, the task id, the due time and what happened, never
+  the title, deleted 30 days after it is settled; how far each account's tasks
+  have been looked at; and the hashes of the turn-off links.
+- **Who is sent one:** a registered account with a verified email, reminders on
+  and not disabled by an admin, and at most `REMINDER_DAILY_LIMIT` (20) in 24
+  hours. The whole service sends at most `REMINDER_DAILY_LIMIT_TOTAL` (200) in
+  24 hours, so reminders cannot use up the provider's daily allowance that
+  verification and password mail also need. A reminder over either limit is
+  not sent later.
+- **Timing.** A pass is made every `REMINDER_CHECK_SECONDS` (60). After
+  downtime a reminder up to an hour old is still sent and says it is late; an
+  older one is not sent. A due time is read in the account's saved timezone.
+- **The admin switch** `reminders` stops every pass without a deploy. What came
+  due while it was off is treated like downtime when it is turned back on.
+- **Logs.** A failed send logs the kind of error only: no address, title or
+  message text.
+- A chat reply that stores a task with a due time says whether an email will be
+  sent. That line is built from the account's setting and is never reworded by
+  a model.
+
 ## Leaving: Export and Deletion
 
 A registered user can take their data or delete their account from Account
 security in the web app. Both routes require CSRF, the password again and, when
 an authenticator is enabled, a current code; they share the MFA rate limit.
 
-- `POST /auth/account/export` returns a zip: the account record, the files in
+- `POST /auth/account/export` returns a zip: the account record, with its saved
+  timezone and whether reminder emails are on, the record of its reminder
+  emails, the files in
   `data/users/<user_id>/` (schedule, tasks, private notes, profile) and every
   table of `pm.db` as JSON. It leaves out columns that hold credentials (calendar
   tokens), the journal's search index and the agent's checkpoint state.
 - `POST /auth/account/delete` asks Google to revoke each connected calendar,
-  deletes the user's stored replies and data directory, then deletes the user
+  deletes the user's stored replies, reminder records and data directory, then deletes the user
   row, which takes sessions, account links, the authenticator, recovery codes
   and chat threads with it. Data goes first: if erasing fails, the account still
   exists and the deletion can be tried again. A notice is emailed afterwards.
@@ -338,7 +387,8 @@ logged is also bounded in how long it stays.
   factor, so a stolen password alone opens nothing there. Everyone else gets 403.
   The web app hides the page from non-admins, and each route checks again.
 - **What an admin can do there** (`kairo/api/admin.py`):
-  - turn new accounts, the demo or chat off and back on, without a deploy;
+  - turn new accounts, the demo, chat or reminder emails off and back on,
+    without a deploy;
   - find one account by its exact email and see how it stands: name, when it was
     created and last used, whether it is verified, disabled or has two-step
     sign-in, credits and the number of chat threads. There is no list of accounts
@@ -429,6 +479,13 @@ does not have yet:
   and a valid code; disabling or regenerating recovery codes requires both factors.
 - Email delivery (Brevo HTTPS or SMTP) runs after the HTTP response; failed delivery is logged without
   recipients/tokens. Users must resend after an outage; no durable email queue exists.
+- Reminder emails are the one kind of mail with a record: one the provider does
+  not take is tried again each minute for an hour, then given up. An email is
+  recorded as sent once the provider has taken it, so a crash between the two
+  sends that one email twice, and nothing tells Kairo whether it reached the
+  inbox. A reminder is as punctual as the loop: up to a minute late in normal
+  running. A due time follows the timezone last seen, so a task set in one
+  timezone is reminded by the clock of the one the account was last used in.
 - A self-service device/session list is not implemented. See
   [deployment and recovery details](docs/AUTHENTICATION.md).
 - Rate-limit events are stored in local SQLite for a single backend instance;

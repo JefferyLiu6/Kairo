@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { fetchSecurity, setupMfa, updateMfa, type SecurityStatus } from "../api";
 import { useAuth } from "../contexts/AuthContext";
 import { AccountData } from "./AccountData";
+import { ReminderEmails } from "./ReminderEmails";
 
 export function SecurityPage() {
   const { user } = useAuth();
@@ -79,6 +80,7 @@ export function SecurityPage() {
         <button className="auth-submit" disabled={busy}>{busy ? "Please wait…" : setup ? "Enable authenticator" : status.mfa_enabled ? "Replace recovery codes" : "Set up authenticator"}</button>
         {status.mfa_enabled && <button type="button" disabled={busy || !password || !code} onClick={() => void act("disable")}>Disable authenticator</button>}
       </form>}
+      {status && !codes.length && <ReminderEmails />}
       {status && user && !codes.length && <AccountData email={user.email}
         mfaEnabled={status.mfa_enabled} onDeleted={() => setDeleted(true)} />}
     </>}
