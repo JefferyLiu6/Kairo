@@ -58,6 +58,7 @@ class FakeKairo:
             return httpx.Response(200, content=sse({"token": "Done: "}, {"token": body["message"]},
                                                    {"outcome": "acted"}))
         if path == "/personal-manager/upcoming":
+            self.days_asked = request.url.params["days"]
             return httpx.Response(200, json={"events": [{"title": "Standup", "date": "2026-12-07", "start": "09:30",
                                                          "end": "09:45", "notes": "private"}]})
         if path == "/personal-manager/tasks":
@@ -97,7 +98,9 @@ def test_say_reports_running_out_of_credits():
 
 
 def test_view_shows_the_panels_and_only_pending_cards():
-    view = fake_client(FakeKairo()).view()
+    kairo = FakeKairo()
+    view = fake_client(kairo).view()
+    assert kairo.days_asked == "7"      # a week of the calendar, as the web app shows
     assert view.upcoming == [{"title": "Standup", "date": "2026-12-07", "start": "09:30", "end": "09:45"}]
     assert view.tasks == [{"title": "Taxes", "due": None}]
     assert [c.id for c in view.pending] == ["old999"]

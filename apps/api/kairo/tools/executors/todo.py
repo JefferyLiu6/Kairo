@@ -5,7 +5,7 @@ from typing import Any
 
 from kairo.utils.formatters import _format_date_natural
 from kairo.tools.resolvers.todo import resolve_todo_id
-from kairo.storage.store import todo_add, todo_complete, todo_remove
+from kairo.storage.store import todo_add, todo_complete, todo_remove, update_todo
 from kairo.core.domain.types import PMAction
 from kairo.tools.executors.common import _result
 
@@ -40,4 +40,10 @@ def execute_todo_action(action: PMAction, session_id: str, data_dir: str) -> dic
         if raw.startswith("Error"):
             return _result(raw)
         return _result(f"Removed '{label}' from your list." if label else "Removed.")
+    if action.action_type == "todo_update":
+        updated = update_todo(action.payload["id"], session_id, data_dir, title=action.payload.get("title"),
+                              due=action.payload.get("due"), clear_due=bool(action.payload.get("clear_due")))
+        if updated is None:
+            return {"ok": False, "message": "That task ID no longer exists. Please list your tasks again."}
+        return _result(f"Updated '{updated.title}'.")
     return None

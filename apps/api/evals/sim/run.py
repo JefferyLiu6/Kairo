@@ -136,7 +136,7 @@ def _history(run: Run, user: SimUser) -> list[dict[str, Any]]:
 def _show(view: View) -> str:
     if view.error:
         return f"(Kairo would not load: {view.error})"
-    return ("Calendar, next two days: " + json.dumps(view.upcoming, ensure_ascii=False)
+    return ("Calendar, next seven days: " + json.dumps(view.upcoming, ensure_ascii=False)
             + "\nOpen tasks: " + json.dumps(view.tasks, ensure_ascii=False)
             + "\nApproval cards waiting: " + json.dumps([c.model_dump() for c in view.pending], ensure_ascii=False))
 

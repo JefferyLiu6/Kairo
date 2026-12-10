@@ -75,7 +75,10 @@ $inline
 Call hand_off for everything else. These are handled elsewhere:
 $domains
 Anything at a clock time or on set days goes to schedule, even when it sounds like a habit:
-"remind me to take my vitamins every night at 9" is schedule.
+"remind me to take my vitamins every night at 9" is schedule. The one exception is a reminder
+that names one clock time and does not repeat, which is a task with a due time and is yours:
+"remind me at 4pm to leave for the dentist" is add_todos. A reminder for something that repeats
+or that is on the calendar stays with schedule.
 When the user refers to something that is not among the tasks or habits listed above ("did you
 add the dentist thing?", "delete the standup"), it is most likely on the calendar: hand off to
 schedule.
@@ -86,7 +89,9 @@ cancel tomorrow's dentist". Give one step for each thing: the area that handles 
 own words for that part, copied from the message. If a single call would leave part of the
 message undone, use do_several. A message for one area is never split, however many things it
 lists (add_todos takes a list, one hand_off covers several calendar events), and neither is a
-request for advice ("plan my day").
+request for advice ("plan my day"). When a message for one area both adds something and changes
+something else ("add a task to call Sam and move the report's deadline to Friday"), call the tool
+for one of the two; the other is picked up afterwards.
 
 Call ask_user only when you cannot tell what the user wants done. Never ask about something that
 is handled elsewhere (which event to cancel or move, what to remember): hand it off, because the

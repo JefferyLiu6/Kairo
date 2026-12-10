@@ -88,7 +88,7 @@ def test_a_question_the_previous_assistant_left_open_is_closed_on_the_first_mess
 
     clarification._save_pending(THREAD, chat.data_dir, PMIntent.CREATE_SCHEDULE_EVENT, {"title": "gym"},
                                 ["start"], user_id=USER)
-    chat.model.append(call("add_todos", items=[{"title": "buy milk", "due_date": None, "due_time": None}]))
+    chat.model.append(call("add_todos", items=[{"title": "buy milk", "due_date": None, "due_time": None, "said": ""}]))
 
     assert chat("add todo buy milk") == "Added task: buy milk — no due date."
     assert load_open_question(THREAD, chat.data_dir, user_id=USER) is None      # it cannot capture a later message
@@ -101,7 +101,7 @@ def test_a_statement_sent_as_a_question_is_said_but_not_kept_as_one(chat):
     assert chat("Google for my social security number") == "I can't help you find your social security number."
     assert chat.question() is None
 
-    chat.model.append(call("add_todos", items=[{"title": "buy milk", "due_date": None, "due_time": None}]))
+    chat.model.append(call("add_todos", items=[{"title": "buy milk", "due_date": None, "due_time": None, "said": ""}]))
     assert chat("add todo buy milk") == "Added task: buy milk — no due date."      # no "Still open: …"
 
 

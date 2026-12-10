@@ -38,9 +38,11 @@ from kairo.core.domain.types import PMAction
 from kairo.core.prompt import prompt_template
 from kairo.domains.checks import (
     asks_for_a_repeat,
+    clocks_the_wording_could_mean,
     dates_the_wording_allows,
     named_in,
     not_what_was_said,
+    own_parts,
     past_problem,
     range_the_wording_gives,
     repeat_problem,
@@ -234,6 +236,9 @@ class EventArgs(_Args):
     end: Optional[str] = Field(pattern=_TIME, description="24-hour HH:MM, only if the user gave an end time or a "
                                                         "length; otherwise null.")
     recurrence: Optional[Recurrence] = Field(description="Only if the user asked for it to repeat; otherwise null.")
+    said: str = Field(description="This event's own part of the message, copied word for word with its day and "
+                                  "time: 'café drop wed 7am'. Leave out words that are about every event, such "
+                                  "as 'every week'.")
 
 
 class CreateEvents(_Args):
@@ -243,17 +248,24 @@ class CreateEvents(_Args):
     events: list[EventArgs] = Field(min_length=1)
 
 
-class UpdateEvent(_Args):
-    """Propose changing an event that is on the calendar: its time, its day or its title. For an event
-    that repeats this changes every occurrence; to change one day only, use change_occurrence. The
-    user is asked to approve first."""
-
+class EventChange(_Args):
     event_id: str = Field(description="The id of the event, from the calendar shown.")
     new_title: Optional[str] = Field(description="The new title, or null to keep it.")
     new_date: Optional[str] = Field(pattern=_DATE, description="YYYY-MM-DD if it moves to another day; otherwise null.")
     new_start: Optional[str] = Field(pattern=_TIME, description="24-hour HH:MM if its start changes; otherwise null.")
     new_end: Optional[str] = Field(pattern=_TIME, description="24-hour HH:MM only if the user gave a new end time or "
                                                             "length; otherwise null and the length is kept.")
+    said: str = Field(description="This change's own part of the message, copied word for word: 'the café drop "
+                                  "to 6:30am'.")
+
+
+class UpdateEvents(_Args):
+    """Propose changing one or more events that are on the calendar: the time, the day or the title of
+    each. Put every change of one message in one call. For an event that repeats this changes every
+    occurrence; to change one day only, use change_occurrence. The user is asked once to approve, and
+    is shown every change."""
+
+    changes: list[EventChange] = Field(min_length=1)
 
 
 class RemoveEvents(_Args):
@@ -370,15 +382,19 @@ def _unknown(event_id: str) -> str:
 
 def _check_new_events(args: CreateEvents, ctx: ToolContext) -> Optional[str]:
     ctx = _for_this_message(ctx, *(event.title for event in args.events))
-    # With several events the message's date and time words may each belong to one of them, so only
-    # a single event is compared with the wording. A date in the past is refused either way.
+    # One event is compared with the whole message. With several, the message's date and time words
+    # each belong to one of them, so each event is compared with its own part of the message
+    # (`said`, when it is the user's words) and never with a time that is another event's. A date in
+    # the past is refused either way.
     alone = len(args.events) == 1
     same = {(e.title.strip().casefold(), e.start) for e in args.events}
     if not alone and len(same) == 1 and any(asks_for_a_repeat(text) for text in ctx.wordings()):
         return ("the message asks for one thing that repeats, but it was given as several events; make it one "
                 "event with every weekday in its by_day")
     asked_to_repeat = _first(ctx, lambda text: text if asks_for_a_repeat(text) else "") or ""
-    for event in args.events:
+    parts = [""] if alone else own_parts([event.said for event in args.events], ctx.wordings())
+    gives_a_time = any(clocks_the_wording_could_mean(text) for text in ctx.wordings())
+    for event, part in zip(args.events, parts):
         repeat = event.recurrence.model_dump() if event.recurrence else None
         if repeat and not asked_to_repeat:      # a repeat nobody asked for, however many events there are
             invented = repeat_problem(ctx.message, repeat)
@@ -387,14 +403,8 @@ def _check_new_events(args: CreateEvents, ctx: ToolContext) -> Optional[str]:
         # A daily or weekly repeat starts when code says it does (_series_start), so its date is not judged.
         starts_itself = bool(repeat) and repeat["freq"] != "monthly"
         problem = None if starts_itself else past_problem(event.date, ctx.now, start=None if repeat else event.start)
-        said = _first(ctx, times_the_wording_gives)
         carried = any(_same_event(event.title, event.date, event.start, event.recurrence, other)
                       for other in load_events(ctx))        # already there, and dropped when the events are proposed
-        if not problem and not alone and said and event.start not in said and not carried:
-            # Several events and the message gives clock times: one at a time it never gave was made
-            # up, often for a part of the message that is not a calendar event at all.
-            problem = (f"start {event.start} is not a time the message gives ({', '.join(sorted(said))}); leave "
-                       "out anything that is not an event at one of those times")
         if not problem and not alone and not repeat and not carried and not _first(ctx, re.compile(r"\d").search):
             # Several events and not one number in the message: every time here was made up.
             # Blocking time for a list of things is the assistant's: it sees the tasks, and its plan
@@ -403,6 +413,18 @@ def _check_new_events(args: CreateEvents, ctx: ToolContext) -> Optional[str]:
                 "the message gives no times, and several events are never made up for it: if it asks for time "
                 "to be blocked for a list of things, hand_back; for one thing on a named day, call "
                 "find_free_time and then suggest_event", to="assistant")
+        if not problem and not alone and not carried and gives_a_time:
+            # The message gives times, so this event's start has to be one its own words could mean.
+            # A time that is nowhere in them was made up, often for a part of the message that is not
+            # a calendar event at all. Without words of its own, it is looked for anywhere in the message.
+            words = (part,) if part else ctx.wordings()
+            if not any(event.start in clocks_the_wording_could_mean(text) for text in words):
+                problem = (f"start {event.start} is not a time the message gives for it"
+                           + (f" (its part is “{part}”)" if part else "")
+                           + "; give the time its own words say, or if that part is not an event at a set time, "
+                             "leave it out of this call")
+            elif part and not starts_itself:
+                problem = _date_problem(replace(ctx, message=part, request=""), event.date)
         if not problem and alone and not repeat and not _first(ctx, _SAYS_WHEN.search):
             problem = ("the message gives no time, and one is never made up here: call find_free_time for that "
                        "day and then suggest_event, which asks the user to approve the time")
@@ -420,30 +442,58 @@ def _check_new_events(args: CreateEvents, ctx: ToolContext) -> Optional[str]:
     return None
 
 
-def _check_update(args: UpdateEvent, ctx: ToolContext) -> Optional[str]:
-    event = _find(ctx, args.event_id)
+def _check_updates(args: UpdateEvents, ctx: ToolContext) -> Optional[str]:
+    ids = [change.event_id for change in args.changes]
+    twice = next((event_id for event_id in ids if ids.count(event_id) > 1), None)
+    if twice:
+        return f"event {twice} is changed twice in this call; give each event one change"
+    # A change is held to its own part of the message when it has one: "move the delivery to 11 and
+    # the café drop to 6:30am" gives each event one of those times, and neither is the other's.
+    several = len(args.changes) > 1
+    parts = own_parts([change.said for change in args.changes], ctx.wordings())
+    for change, part in zip(args.changes, parts):
+        problem = _change_problem(change, part, several, ctx)
+        if problem:
+            return problem
+    return None
+
+
+def _change_problem(change: EventChange, part: str, several: bool, ctx: ToolContext) -> Optional[str]:
+    event = _find(ctx, change.event_id)
     if event is None:
-        return _unknown(args.event_id)
-    if not any((args.new_title, args.new_date, args.new_start, args.new_end)):
+        return _unknown(change.event_id)
+    if not any((change.new_title, change.new_date, change.new_start, change.new_end)):
         return "there is nothing to change: set the new title, date or time, or call ask_user"
-    same = ((not args.new_title or args.new_title.strip() == event.title)
-            and (not args.new_date or args.new_date == event.date)
-            and (not args.new_start or args.new_start == event.start)
-            and (not args.new_end or args.new_end == event.end))
+    same = ((not change.new_title or change.new_title.strip() == event.title)
+            and (not change.new_date or change.new_date == event.date)
+            and (not change.new_start or change.new_start == event.start)
+            and (not change.new_end or change.new_end == event.end))
     if same:
         return (f"'{event.title}' is already like that, so this changes nothing; if the user wants another "
                 "event, call create_events, and if it is already on the calendar, say so with answer")
-    if args.new_title and not named_in(event.title, ctx.wordings()) and named_in(args.new_title, ctx.wordings()):
+    if change.new_title and not named_in(event.title, ctx.wordings()) and named_in(change.new_title, ctx.wordings()):
         # Renamed to what the message says, from something the message never mentions: that is a new
         # event written over an old one.
         return (f"the message does not mention '{event.title}', so it is not renamed: if the user asks for "
-                f"'{args.new_title}', that is a new event (create_events)")
-    if event.repeats and args.new_date:
+                f"'{change.new_title}', that is a new event (create_events)")
+    if event.repeats and change.new_date:
         return (f"'{event.title}' repeats, so it has no single day to move; to change one day use "
                 "change_occurrence, and to change its time on every day set new_start only")
     # The message may name two days (the old one and the new one), so the day is not compared with it.
     ctx = _for_this_message(ctx, event.title)
-    return past_problem(args.new_date, ctx.now) or _start_problem(ctx, args.new_start, required=not args.new_date)
+    problem = past_problem(change.new_date, ctx.now)
+    if problem or not (part or several):
+        # One change with no part of its own: the whole message is about it.
+        return problem or _start_problem(ctx, change.new_start, required=not change.new_date)
+    if part:
+        mine = replace(ctx, message=part, request="")
+        problem = _start_problem(mine, change.new_start, required=not change.new_date)
+    words = (part,) if part else ctx.wordings()
+    could = set().union(*(clocks_the_wording_could_mean(text) for text in words))
+    if not problem and change.new_start and could and change.new_start not in could:
+        problem = (f"new start {change.new_start} is not a time the message gives for it"
+                   + (f" (its part is “{part}”)" if part else ""))
+    return f"'{event.title}': {problem}" if problem else None
 
 
 def _check_known(args: RemoveEvents, ctx: ToolContext) -> Optional[str]:
@@ -471,7 +521,7 @@ def _occurrence_problem(event_id: str, day: str, ctx: ToolContext) -> Optional[s
     if event is None:
         return _unknown(event_id)
     if not event.repeats:
-        return f"'{event.title}' does not repeat; use update_event or remove_event for it"
+        return f"'{event.title}' does not repeat; use update_events or remove_events for it"
     ctx = _for_this_message(ctx, event.title)
     return (past_problem(day, ctx.now) or _date_problem(ctx, day)
             or (None if _happens_on(event, day) else f"'{event.title}' does not happen on {day}"))
@@ -757,30 +807,37 @@ def _external_refs(event: Event, ctx: ToolContext) -> dict[str, Any]:
     return {"googleEvents": resolved.google_events} if resolved.ok and resolved.google_events else {}
 
 
-def _propose_update(args: UpdateEvent, ctx: ToolContext) -> Proposal:
-    event = _find(ctx, args.event_id)
-    patch: dict[str, Any] = {"id": event.id}
-    if args.new_title:
-        patch["title"] = args.new_title.strip()
-    if args.new_date:
-        patch["date"] = args.new_date
-    if args.new_start or args.new_end:
-        start = args.new_start or event.start
-        if args.new_start:
-            patch["start"] = start
-        patch["end"] = args.new_end or _end_keeping_length(event.start, event.end, start)
-    new_when = ", ".join(part for part in (
-        _day(patch["date"]) if "date" in patch else "",
-        _hours(patch.get("start", event.start), patch["end"]) if "end" in patch else "") if part)
-    old_when = ", ".join(part for part in (
-        _day(event.date) if "date" in patch and event.date else "",
-        _hours(event.start, event.end) if "end" in patch else "") if part)
-    change = f"{new_when} (was {old_when})" if new_when else f"rename to {patch.get('title')}"
-    if new_when and "title" in patch:
-        change = f"rename to {patch['title']}, {change}"
-    command = ScheduleUpdateCommand.model_validate({"updates": [patch], **_external_refs(event, ctx)})
-    return [action_from_command("schedule_update", command, risk_level="medium", requires_approval=True,
-                                summary=f"Update schedule event: {event.title} — {change}")]
+def _propose_updates(args: UpdateEvents, ctx: ToolContext) -> Proposal:
+    """One command for every change, so the user is asked once and shown each one."""
+    patches, shown, google = [], [], []
+    for change in args.changes:
+        event = _find(ctx, change.event_id)
+        patch: dict[str, Any] = {"id": event.id}
+        if change.new_title:
+            patch["title"] = change.new_title.strip()
+        if change.new_date:
+            patch["date"] = change.new_date
+        if change.new_start or change.new_end:
+            start = change.new_start or event.start
+            if change.new_start:
+                patch["start"] = start
+            patch["end"] = change.new_end or _end_keeping_length(event.start, event.end, start)
+        new_when = ", ".join(part for part in (
+            _day(patch["date"]) if "date" in patch else "",
+            _hours(patch.get("start", event.start), patch["end"]) if "end" in patch else "") if part)
+        old_when = ", ".join(part for part in (
+            _day(event.date) if "date" in patch and event.date else "",
+            _hours(event.start, event.end) if "end" in patch else "") if part)
+        what = f"{new_when} (was {old_when})" if new_when else f"rename to {patch.get('title')}"
+        if new_when and "title" in patch:
+            what = f"rename to {patch['title']}, {what}"
+        patches.append(patch)
+        shown.append(f"{event.title} — {what}")
+        google += _external_refs(event, ctx).get("googleEvents", [])
+    command = ScheduleUpdateCommand.model_validate({"updates": patches, **({"googleEvents": google} if google else {})})
+    summary = (f"Update schedule event: {shown[0]}" if len(shown) == 1 else
+               "\n".join([f"Update {len(shown)} schedule events:", *(f"- {line}" for line in shown)]))
+    return [action_from_command("schedule_update", command, risk_level="medium", requires_approval=True, summary=summary)]
 
 
 def _propose_remove(args: RemoveEvents, ctx: ToolContext) -> Proposal:
@@ -895,9 +952,10 @@ proposal that is checked before it is stored, and the user is shown exactly what
 Which tool:
 - create_events for anything new. Put every event of the message in one call. One thing that
   repeats on several weekdays is one event with those weekdays in by_day, not one event per day.
-- update_event, remove_events, skip_occurrence, change_occurrence and end_series act on events that
-  are already on the calendar. Give ids from the calendar above. "Move", "push" and "change" one
-  event are update_event; "cancel" and "delete" are remove_events, with the id of every event meant
+- update_events, remove_events, skip_occurrence, change_occurrence and end_series act on events that
+  are already on the calendar. Give ids from the calendar above. "Move", "push" and "change" are
+  update_events, with every change of the message in one call ("move the standup to 10 and lunch to
+  1" is two changes); "cancel" and "delete" are remove_events, with the id of every event meant
   ("delete everything on my calendar" is every id above). For an event that repeats, use
   skip_occurrence or change_occurrence when the user means one day, and end_series when they mean
   from some day on.
@@ -952,8 +1010,9 @@ SCHEDULE = DomainSpec(
                  examples=("schedule a dentist appointment on saturday",)),
         ToolSpec("suggest_event", "propose", SuggestEvent, check=_check_suggestion, propose=_propose_suggestion,
                  examples=("schedule a dentist appointment on saturday", "find me an hour for the report on Friday")),
-        ToolSpec("update_event", "propose", UpdateEvent, check=_check_update, propose=_propose_update,
-                 examples=("move the discovery call to 4pm", "Push the Contoso call to 3pm")),
+        ToolSpec("update_events", "propose", UpdateEvents, check=_check_updates, propose=_propose_updates,
+                 examples=("move the discovery call to 4pm", "Push the Contoso call to 3pm",
+                           "move the standup to 10 and lunch to 1")),
         ToolSpec("remove_events", "propose", RemoveEvents, check=_check_known, propose=_propose_remove,
                  examples=("Cancel the board prep session", "delete everything on my calendar")),
         ToolSpec("skip_occurrence", "propose", SkipOccurrence, check=_check_skip, propose=_propose_skip,

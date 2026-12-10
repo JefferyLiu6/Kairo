@@ -18,12 +18,23 @@ THREAD, USER = "pm-graph", "graph-user"
 THURSDAY = datetime(2026, 11, 12, 10, 0, tzinfo=ZoneInfo("America/Toronto"))
 
 
-def item(title, due_date=None, due_time=None):
-    return {"title": title, "due_date": due_date, "due_time": due_time}
+def item(title, due_date=None, due_time=None, said=""):
+    return {"title": title, "due_date": due_date, "due_time": due_time, "said": said}
 
 
 def call(tool, /, **args):
     return {"name": tool, "args": args}
+
+
+def change(event_id, said="", **fields):
+    """One change to an event, as update_events takes it: what is not named stays as it is."""
+    return {"event_id": event_id, "new_title": None, "new_date": None, "new_start": None, "new_end": None,
+            "said": said, **fields}
+
+
+def update(event_id, **fields):
+    """The calendar agent changing one event."""
+    return call("update_events", changes=[change(event_id, **fields)])
 
 
 def say(text):

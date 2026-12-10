@@ -143,7 +143,7 @@ def test_the_audit_log_is_read_from_the_log_not_made_up(chat):
     chat.model.extend([TO_MEMORY, call("show_activity")])
     assert chat("Show me the audit log") == "Nothing has been recorded in your activity log yet."
 
-    chat.model.extend([call("add_todos", items=[{"title": "rotate API keys", "due_date": None, "due_time": None}]),
+    chat.model.extend([call("add_todos", items=[{"title": "rotate API keys", "due_date": None, "due_time": None, "said": ""}]),
                        TO_MEMORY, call("remember", fact="my passport number is X1234567")])
     chat("Add todo: rotate API keys")
     chat("Remember that my passport number is X1234567")

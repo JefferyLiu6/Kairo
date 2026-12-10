@@ -177,6 +177,13 @@ def _check_todo_remove(p: Mapping[str, Any], check: _Check) -> None:
     check.expect("todos", "removed", item_id=p.get("id") or None)
 
 
+def _check_todo_update(p: Mapping[str, Any], check: _Check) -> None:
+    fields = _given(p, "title", "due")
+    if p.get("clear_due"):
+        fields["due"] = None
+    check.expect("todos", "changed", item_id=p.get("id") or None, fields=fields)
+
+
 def _check_schedule_add(p: Mapping[str, Any], check: _Check) -> None:
     for entry in p.get("entries") or []:
         check.expect("schedule", "added", fields=_given(entry, "title", "date", "start", "end"),
@@ -251,6 +258,7 @@ _CHECKS: dict[str, Callable[[Mapping[str, Any], _Check], None]] = {
     "todo_add": _check_todo_add,
     "todo_complete": _check_todo_complete,
     "todo_remove": _check_todo_remove,
+    "todo_update": _check_todo_update,
     "schedule_add": _check_schedule_add,
     "schedule_update": _check_schedule_update,
     "schedule_remove": _check_schedule_remove,

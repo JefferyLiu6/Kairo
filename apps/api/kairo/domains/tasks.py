@@ -17,11 +17,13 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from kairo.core.domain.commands import TodoAddCommand, TodoCompleteCommand, TodoRemoveCommand, action_from_command
+from kairo.core.domain.commands import (TodoAddCommand, TodoCompleteCommand, TodoRemoveCommand, TodoUpdateCommand,
+                                        action_from_command)
 from kairo.core.prompt import prompt
-from kairo.domains.checks import asks_for_a_repeat, date_word_problem, dates_the_wording_allows, not_what_was_said, past_problem, time_word_problem
+from kairo.domains.checks import (asks_for_a_repeat, date_word_problem, dates_the_wording_allows, named_in,
+                                  not_what_was_said, own_parts, past_problem, time_word_problem)
 from kairo.domains.registry import Answer, DomainSpec, NotThisDomain, Proposal, ToolContext, ToolSpec
-from kairo.storage.store import load_todos
+from kairo.storage.store import TodoItem, load_todos
 from kairo.tools.receipts import due_phrase
 
 _DATE = r"^\d{4}-\d{2}-\d{2}$"
@@ -38,6 +40,8 @@ class TodoItemArgs(_Args):
     due_date: Optional[str] = Field(pattern=_DATE, description="YYYY-MM-DD if the user gave a deadline or a day; "
                                                                "otherwise null.")
     due_time: Optional[str] = Field(pattern=_TIME, description="24-hour HH:MM if the user gave a time; otherwise null.")
+    said: str = Field(description="This task's own part of the message, copied word for word with its deadline "
+                                  "if it has one: 'grade lab reports by thu'.")
 
 
 class AddTodos(_Args):
@@ -45,6 +49,24 @@ class AddTodos(_Args):
     repeats and never holds time on the calendar. Put every item of a list in one call."""
 
     items: list[TodoItemArgs] = Field(min_length=1)
+
+
+class TodoChange(_Args):
+    task_id: str = Field(description="The id of the task, from the to-do list shown.")
+    new_title: Optional[str] = Field(description="The new wording, or null to keep it.")
+    new_due_date: Optional[str] = Field(pattern=_DATE, description="YYYY-MM-DD if the deadline is set or moved; "
+                                                                   "otherwise null.")
+    new_due_time: Optional[str] = Field(pattern=_TIME, description="24-hour HH:MM if the user gave a time; otherwise null.")
+    remove_due: bool = Field(description="True only if the user asked for the deadline to be taken off.")
+    said: str = Field(description="This change's own part of the message, copied word for word: 'figs due wed'.")
+
+
+class UpdateTodos(_Args):
+    """Propose changing one or more tasks that are on the to-do list: the deadline or the wording of
+    each. Put every change of one message in one call. A task that is on the list is changed here; it
+    is never added a second time to give it a deadline."""
+
+    changes: list[TodoChange] = Field(min_length=1)
 
 
 class CompleteTodo(_Args):
@@ -68,14 +90,18 @@ def _check_new_todos(args: AddTodos, ctx: ToolContext) -> Optional[str]:
     if asks_for_a_repeat(ctx.message):
         return NotThisDomain("a task cannot repeat, and this message asks for something that repeats; "
                              "hand it off to schedule with hand_off", to="schedule")
-    # With several items the message's date word may belong to only one of them, so a missing
-    # date is accepted there; with one item, a date word in the message must be carried over.
+    # One item is compared with the whole message, and a date word in it must be carried over. With
+    # several, each is compared with its own part of the message (`said`, when it is the user's
+    # words). An item with no part of its own is compared with the whole message, where the date
+    # word may belong to another item, so a missing date is accepted.
     alone = len(args.items) == 1
-    for item in args.items:
+    parts = [""] if alone else own_parts([item.said for item in args.items], (ctx.message,))
+    for item, part in zip(args.items, parts):
+        its_own = alone or bool(part)
         problem = past_problem(item.due_date, ctx.now) or date_word_problem(
-            ctx.message, item.due_date if item.due_date or not item.due_time else None, ctx.now,
-            must_have_date=alone and not item.due_time,   # a time with no date means today
-        ) or (time_word_problem(ctx.message, item.due_time) if alone else None)
+            part or ctx.message, item.due_date if item.due_date or not item.due_time else None, ctx.now,
+            must_have_date=its_own and not item.due_time,   # a time with no date means today
+        ) or (time_word_problem(part or ctx.message, item.due_time) if its_own else None)
         if problem:
             return f"task '{item.title}': {problem}"
     return None
@@ -128,6 +154,81 @@ def _check_complete(args: CompleteTodo, ctx: ToolContext) -> Optional[str]:
 
 def _check_remove(args: RemoveTodos, ctx: ToolContext) -> Optional[str]:
     return _unknown(args.task_ids, ctx) or _not_what_was_said(args.task_ids, ctx)
+
+
+def _new_due(task: TodoItem, change: TodoChange) -> Optional[str]:
+    """The task's due date once the change is made. A new day keeps the time it had, and a new time
+    keeps the day (today, if it had none)."""
+    if change.remove_due:
+        return None
+    if not (change.new_due_date or change.new_due_time):
+        return task.due
+    had_day, had_time = (task.due or "")[:10], (task.due or "")[11:16]
+    day = change.new_due_date or had_day
+    time = change.new_due_time or (had_time if change.new_due_date and not change.new_due_time else "")
+    if not day:
+        return None       # a time with no day at all: the check sends it back for the day
+    return f"{day}T{time}:00" if time else day
+
+
+def _check_updates(args: UpdateTodos, ctx: ToolContext) -> Optional[str]:
+    ids = [change.task_id for change in args.changes]
+    twice = next((task_id for task_id in ids if ids.count(task_id) > 1), None)
+    if twice:
+        return f"task {twice} is changed twice in this call; give each task one change"
+    wrong = _unknown(ids, ctx)
+    if wrong:
+        return wrong
+    # If the message names tasks, the ones changed are among them. A message that names none ("move
+    # its deadline to friday") leaves the choice to the conversation: a change can be put back, and
+    # the words for one ("deadline", "rename", "postpone") are not words that are missing from the list.
+    open_tasks = _open(ctx)
+    named = {task_id for task_id, title in open_tasks.items() if named_in(title, ctx.wordings())}
+    off = next((task_id for task_id in ids if named and task_id not in named), None)
+    if off:
+        return (f"the message does not name '{open_tasks[off]}'; what it names is: "
+                + ", ".join(f"[{task_id}] {open_tasks[task_id]}" for task_id in sorted(named)))
+    tasks = {item.id: item for item in load_todos(ctx.user_id, ctx.data_dir).items}
+    # One change is compared with the whole message. With several, each is compared with its own part
+    # of the message when it has one, and only a contradiction is refused.
+    alone = len(args.changes) == 1
+    parts = own_parts([change.said for change in args.changes], (ctx.message,))
+    for change, part in zip(args.changes, parts):
+        task = tasks[change.task_id]
+        if not any((change.new_title, change.new_due_date, change.new_due_time, change.remove_due)):
+            return f"task '{task.title}': there is nothing to change; set the new wording or deadline, or call ask_user"
+        if change.remove_due and (change.new_due_date or change.new_due_time):
+            return f"task '{task.title}': give a new deadline or remove_due, not both"
+        if change.new_due_time and not change.new_due_date and not task.due:
+            return f"task '{task.title}': it has no day yet, so give new_due_date with the time"
+        text = part or ctx.message
+        its_own = alone or bool(part)
+        sets_a_deadline = bool(change.new_due_date or change.new_due_time)
+        problem = past_problem(change.new_due_date, ctx.now) or date_word_problem(
+            text, change.new_due_date, ctx.now, must_have_date=False,
+        ) or (time_word_problem(text, change.new_due_time) if its_own and sets_a_deadline else None)
+        if problem:
+            return f"task '{task.title}': {problem}"
+    return None
+
+
+def _propose_updates(args: UpdateTodos, ctx: ToolContext) -> Proposal:
+    tasks = {item.id: item for item in load_todos(ctx.user_id, ctx.data_dir).items}
+    actions, already = [], []
+    for change in args.changes:
+        task = tasks[change.task_id]
+        title = (change.new_title or task.title).strip()
+        due = _new_due(task, change)
+        if title == task.title and due == task.due:
+            already.append(task.title)          # it is like that already: nothing to store
+            continue
+        command = TodoUpdateCommand(id=task.id, title=title if title != task.title else None,
+                                    due=due if due and due != task.due else None,
+                                    clear_due=bool(task.due) and due is None)
+        was = f"{task.title} → " if title != task.title else ""
+        actions.append(action_from_command("todo_update", command,
+                                           summary=f"Update todo: {was}{title} — {due_phrase({'due': due})}"))
+    return actions or Answer("That's already how it is: " + ", ".join(already) + ".")
 
 
 def _propose_complete(args: CompleteTodo, ctx: ToolContext) -> Proposal:
@@ -189,6 +290,10 @@ TASKS_GUIDANCE = prompt("tasks_guidance", """\
   date or time only when the user gave one, and always when they did.
 - A title is the user's own words for the thing, in their language, without the date, the time, or
   words like "todo" and "remind me".
+- To change a task that is on the list (set or move its deadline, take the deadline off, or reword
+  it), call update_todos with its id, and put every change of the message in one call: "set the
+  report due friday and the slides due monday" is two changes. A task that is on the list is never
+  added again to give it a deadline.
 - To finish or remove a task, give its id from the to-do list above. Work out which task the user
   means from the list and the conversation: "the advisor one", "it", "the second one". When one
   task fits better than the others (its title is what the user said, or it is the one just talked
@@ -211,11 +316,15 @@ TASKS = DomainSpec(
     guidance=TASKS_GUIDANCE,
     restate="Could you give me the exact day and time for “{message}”?",
     context=_open_tasks,
-    summary="The to-do list: adding things to get done, finishing or removing a task, and what is on the list.",
+    summary="The to-do list: adding things to get done, changing a task's deadline or wording, finishing or "
+            "removing a task, and what is on the list.",
     tools=(
         ToolSpec("add_todos", "propose", AddTodos, check=_check_new_todos, propose=_propose_new_todos,
                  examples=("add todo fix figure 3 due friday", "brain dump: email advisor, buy cat food",
                            "remind me at 4pm to leave for the dentist")),
+        ToolSpec("update_todos", "propose", UpdateTodos, check=_check_updates, propose=_propose_updates,
+                 examples=("set the report task due friday", "push the expense report to monday",
+                           "take the deadline off the dentist todo")),
         ToolSpec("complete_todo", "propose", CompleteTodo, check=_check_complete, propose=_propose_complete,
                  examples=("done email advisor", "mark the field trip form todo as done")),
         ToolSpec("remove_todos", "propose", RemoveTodos, check=_check_remove, propose=_propose_remove,

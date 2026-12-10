@@ -23,8 +23,14 @@ def call(name: str, tmp_path, message="", request="", **args):
     return tool, tool.args.model_validate(args), context
 
 
-def event(title, date, start, end=None, recurrence=None):
-    return {"title": title, "date": date, "start": start, "end": end, "recurrence": recurrence}
+def event(title, date, start, end=None, recurrence=None, said=""):
+    return {"title": title, "date": date, "start": start, "end": end, "recurrence": recurrence, "said": said}
+
+
+def change(event_id, said="", **fields):
+    """One change to an event, as update_events takes it: what is not named stays as it is."""
+    return {"event_id": event_id, "new_title": None, "new_date": None, "new_start": None, "new_end": None,
+            "said": said, **fields}
 
 
 def weekly(*days, interval=1):
@@ -230,12 +236,12 @@ def test_arguments_outside_the_contract_are_rejected(bad):
         DOMAINS.tool("create_events").args.model_validate(bad)
 
 
-# ── update_event and remove_event ─────────────────────────────────────────────
+# ── update_events and remove_events ────────────────────────────────────────────
 
 def test_moving_an_event_keeps_its_length(tmp_path):
     seed(tmp_path)
-    tool, args, ctx = call("update_event", tmp_path, "Push the Contoso call to 3pm", event_id="dana0001",
-                           new_title=None, new_date=None, new_start="15:00", new_end=None)
+    tool, args, ctx = call("update_events", tmp_path, "Push the Contoso call to 3pm",
+                           changes=[change("dana0001", new_start="15:00")])
     assert tool.check(args, ctx) is None
     action = only(tool.propose(args, ctx))
     assert action.action_type == "schedule_update" and action.requires_approval
@@ -245,8 +251,8 @@ def test_moving_an_event_keeps_its_length(tmp_path):
 
 def test_moving_an_event_to_another_day_changes_only_the_day(tmp_path):
     seed(tmp_path)
-    tool, args, ctx = call("update_event", tmp_path, "move the discovery call to thursday", event_id="disc0001",
-                           new_title=None, new_date="2026-11-19", new_start=None, new_end=None)
+    tool, args, ctx = call("update_events", tmp_path, "move the discovery call to thursday",
+                           changes=[change("disc0001", new_date="2026-11-19")])
     assert only(tool.propose(args, ctx)).payload["updates"] == [{"id": "disc0001", "date": "2026-11-19"}]
 
 
@@ -259,9 +265,55 @@ def test_moving_an_event_to_another_day_changes_only_the_day(tmp_path):
 ])
 def test_an_update_that_cannot_be_right_is_refused_with_the_reason(tmp_path, message, args, clue):
     seed(tmp_path)
-    full = {"new_title": None, "new_date": None, "new_start": None, "new_end": None, **args}
-    tool, parsed, ctx = call("update_event", tmp_path, message, **full)
+    tool, parsed, ctx = call("update_events", tmp_path, message, changes=[change(**args)])
     assert clue in tool.check(parsed, ctx)
+
+
+TWO_MOVES = "move the discovery call to 11:30 and the contoso call to 3pm"
+
+
+def two_moves(discovery="11:30", contoso="15:00"):
+    return [change("disc0001", said="move the discovery call to 11:30", new_start=discovery),
+            change("dana0001", said="the contoso call to 3pm", new_start=contoso)]
+
+
+def test_several_changes_in_one_message_are_one_request_that_shows_each(tmp_path):
+    seed(tmp_path)
+    tool, args, ctx = call("update_events", tmp_path, TWO_MOVES, changes=two_moves())
+    assert tool.check(args, ctx) is None
+    action = only(tool.propose(args, ctx))
+    assert action.action_type == "schedule_update" and action.requires_approval
+    assert action.payload["updates"] == [{"id": "disc0001", "start": "11:30", "end": "12:30"},
+                                         {"id": "dana0001", "start": "15:00", "end": "15:30"}]
+    assert action.summary.splitlines() == [
+        "Update 2 schedule events:",
+        "- discovery call — 11:30 AM–12:30 PM (was 11 AM–12 PM)",
+        "- call with Dana at Contoso — 3 PM–3:30 PM (was 2 PM–2:30 PM)"]
+
+
+@pytest.mark.parametrize("changes, clue", [
+    (two_moves(contoso="03:00"), "'call with Dana at Contoso': start 03:00 does not match the message, which says 15:00"),
+    (two_moves(discovery="15:00"), "'discovery call': new start 15:00 is not a time the message gives for it"),
+    ([{**one, "said": ""} for one in two_moves(discovery="09:00")], "'discovery call': new start 09:00"),
+    ([two_moves()[0], two_moves()[0]], "event disc0001 is changed twice"),
+])
+def test_one_of_several_changes_that_its_own_words_do_not_give_is_refused(tmp_path, changes, clue):
+    seed(tmp_path)
+    tool, args, ctx = call("update_events", tmp_path, TWO_MOVES, changes=changes)
+    assert clue in tool.check(args, ctx)
+
+
+def test_a_change_is_not_held_to_a_time_that_belongs_to_another_change(tmp_path):
+    seed(tmp_path)
+    # Each has its own words: 11:30 is the discovery call's, and the Contoso call's 3pm says nothing about it.
+    tool, args, ctx = call("update_events", tmp_path, TWO_MOVES, changes=two_moves()[:1])
+    assert tool.check(args, ctx) is None
+    # Several changes with no words of their own: each time only has to be somewhere in the message.
+    tool, args, ctx = call("update_events", tmp_path, TWO_MOVES, changes=[{**one, "said": ""} for one in two_moves()])
+    assert tool.check(args, ctx) is None
+    # One change with no words of its own is held to the whole message, as it always was.
+    tool, args, ctx = call("update_events", tmp_path, TWO_MOVES, changes=[change("disc0001", new_start="11:30")])
+    assert "15:00" in tool.check(args, ctx)
 
 
 def test_removing_an_event_names_it_and_waits_for_approval(tmp_path):
@@ -384,3 +436,79 @@ def test_an_empty_calendar_and_later_events_are_both_said(tmp_path):
     shown = SCHEDULE.context(ctx)
     assert "Later: [reci0001] Sat 2026-12-05 18:00–19:00 granddaughter's recital" in shown
     assert "Earlier this week: [old00001] Tue 2026-11-10 09:00–10:00 dentist" in shown
+
+
+# ── Several events in one message: each is held to its own words ─────────────
+
+BAKER = "delivery tues 10:30 the flour guy. café drop wed 7am croissants to lantern. books sun 6pm. all every week"
+
+
+def baker(delivery="10:30", cafe="07:00", books="18:00"):
+    return [event("delivery the flour guy", "2026-11-17", delivery, recurrence=weekly("TU"), said="delivery tues 10:30 the flour guy"),
+            event("café drop croissants to lantern", "2026-11-18", cafe, recurrence=weekly("WE"),
+                  said="café drop wed 7am croissants to lantern"),
+            event("books", "2026-11-15", books, recurrence=weekly("SU"), said="books sun 6pm")]
+
+
+def test_each_of_several_events_is_held_to_its_own_time_not_to_the_others(tmp_path):
+    """10:30 has no am or pm, so it is not a time the message states outright. It is still the
+    delivery's time, and the café's 7am and the books' 6pm say nothing about it."""
+    tool, args, ctx = call("create_events", tmp_path, BAKER, events=baker())
+    assert tool.check(args, ctx) is None
+    assert [(e["title"], e["start"]) for e in only(tool.propose(args, ctx)).payload["entries"]] == [
+        ("delivery the flour guy", "10:30"), ("café drop croissants to lantern", "07:00"), ("books", "18:00")]
+    # The same when the model does not say which words each event came from.
+    unmarked = [{**one, "said": ""} for one in baker()]
+    tool, args, ctx = call("create_events", tmp_path, BAKER, events=unmarked)
+    assert tool.check(args, ctx) is None
+
+
+@pytest.mark.parametrize("events, clue", [
+    (baker(cafe="19:00"), "event 'café drop croissants to lantern': start 19:00"),     # its own words say 7am
+    (baker(books="06:00"), "event 'books': start 06:00"),                               # its own words say 6pm
+    (baker(delivery="09:00"), "event 'delivery the flour guy': start 09:00"),           # 9 is nowhere in its words
+])
+def test_one_of_several_events_at_a_time_its_own_words_do_not_give_is_refused(tmp_path, events, clue):
+    tool, args, ctx = call("create_events", tmp_path, BAKER, events=events)
+    assert clue in tool.check(args, ctx)
+
+
+def test_a_part_that_gives_no_time_cannot_take_one_from_another_part(tmp_path):
+    said = "café drop wed 7am lantern every week and books sun 6pm every week. oh and remind me pay the flour guy before friday"
+    pay = event("pay the flour guy", "2026-11-13", "07:00", said="remind me pay the flour guy before friday")
+    tool, args, ctx = call("create_events", tmp_path, said, events=[*baker()[1:], pay])
+    assert "event 'pay the flour guy': start 07:00 is not a time the message gives for it" in tool.check(args, ctx)
+    # Without its own words it is held to the whole message, where a time that is nowhere is still refused.
+    tool, args, ctx = call("create_events", tmp_path, said, events=[*baker()[1:], {**pay, "said": "", "start": "09:00"}])
+    assert "start 09:00 is not a time the message gives" in tool.check(args, ctx)
+
+
+def test_an_event_from_the_request_still_open_is_held_to_that_request(tmp_path):
+    """The user answers about one event; the model proposes it with another from the message before."""
+    answer = "uh i did give the time. tuesday 10:30am flour delivery from hollis mill. every tuesday"
+    delivery = event("flour delivery from hollis mill", "2026-11-17", "10:30", recurrence=weekly("TU"),
+                     said="tuesday 10:30am flour delivery from hollis mill")
+    tool, args, ctx = call("create_events", tmp_path, answer, request=BAKER, events=[delivery, baker()[1]])
+    assert tool.check(args, ctx) is None
+
+
+def test_each_of_several_events_is_held_to_the_day_its_own_words_name(tmp_path):
+    said = "dentist tue 3pm, lunch with sam wed noon"
+    dentist = event("dentist", "2026-11-17", "15:00", said="dentist tue 3pm")
+    tool, args, ctx = call("create_events", tmp_path, said,
+                           events=[dentist, event("lunch with sam", "2026-11-19", "12:00", said="lunch with sam wed noon")])
+    assert "event 'lunch with sam': date 2026-11-19 does not match" in tool.check(args, ctx)
+    tool, args, ctx = call("create_events", tmp_path, said,
+                           events=[dentist, event("lunch with sam", "2026-11-18", "12:00", said="lunch with sam wed noon")])
+    assert tool.check(args, ctx) is None
+
+
+@pytest.mark.parametrize("words", [
+    "night shift 7pm to 7:30am fri sat sun",      # the whole message for every event: nobody's own words
+    "the night shift on friday evening",          # not what the user wrote
+    "",
+])
+def test_words_that_are_not_an_events_own_are_not_used_to_judge_it(tmp_path, words):
+    shifts = [event("night shift", day, "19:00", "07:30", said=words) for day in ("2026-11-13", "2026-11-14", "2026-11-15")]
+    tool, args, ctx = call("create_events", tmp_path, "night shift 7pm to 7:30am fri sat sun", events=shifts)
+    assert tool.check(args, ctx) is None

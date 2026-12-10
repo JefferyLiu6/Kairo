@@ -7,7 +7,7 @@ from kairo.storage.decision_log import list_turn_decisions
 from kairo.storage.habits import habit_rows
 from kairo.storage.store import ScheduleData, ScheduleEntry, load_schedule, save_schedule
 
-from tests.graph.conftest import THREAD, USER, call, item, seed, todos
+from tests.graph.conftest import THREAD, USER, call, item, seed, todos, update
 
 
 def plan(*parts):
@@ -35,7 +35,7 @@ def logged(chat):
 
 
 def move_standup(start="10:00"):
-    return call("update_event", event_id="stand001", new_title=None, new_date=None, new_start=start, new_end=None)
+    return update("stand001", new_start=start)
 
 
 # ── Two things in one message ─────────────────────────────────────────────────

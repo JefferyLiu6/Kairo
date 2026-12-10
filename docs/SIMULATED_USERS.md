@@ -102,7 +102,7 @@ line, keyed by user, session, date and day:
 
 | `type` | What it holds |
 |---|---|
-| `look` | What the user saw: upcoming events, open tasks, pending cards |
+| `look` | What the user saw: the next seven days of the calendar, open tasks, pending cards. Runs before 2026-12-10 showed two days, so an event later in the week was recorded as not done |
 | `plan` | The session's mood and goals |
 | `action` | Each step the user chose, with `intent` and `expects` |
 | `reply` | The message sent, its `intent` and `expects`, Kairo's reply, status, outcome, error, seconds and cards |
