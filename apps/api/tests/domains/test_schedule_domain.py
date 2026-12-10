@@ -269,9 +269,27 @@ def test_removing_an_event_names_it_and_waits_for_approval(tmp_path):
     tool, args, ctx = call("remove_events", tmp_path, "Cancel the discovery call", event_ids=["disc0001"])
     action = only(tool.propose(args, ctx))
     assert action.action_type == "schedule_remove" and action.payload["ids"] == ["disc0001"]
-    assert action.requires_approval and action.summary == "Remove schedule event: discovery call"
+    assert action.requires_approval and action.summary == "Remove schedule event: discovery call — Wed 18 Nov, 11 AM–12 PM"
     tool, args, ctx = call("remove_events", tmp_path, event_ids=["nope0000"])
     assert "nope0000" in tool.check(args, ctx)
+
+
+def test_the_card_for_removing_one_event_says_when_it_is(tmp_path):
+    """Two events can share a title, and a title alone does not say which one the user is approving."""
+    save_schedule(ScheduleData(entries=[
+        ScheduleEntry(id="lila0001", title="watch Lila", date="2026-11-18", start="00:00", end="01:00"),
+        ScheduleEntry(id="lila0002", title="watch Lila", date="2026-11-18", start="08:00", end="18:00"),
+        ScheduleEntry(id="gym00001", title="gym", date="2026-11-13", start="06:00", end="07:00",
+                      recurrence=RecurrenceRule(freq="weekly", by_day=["MO", "WE", "FR"])),
+    ]), USER, str(tmp_path))
+
+    def card(event_id):
+        tool, args, ctx = call("remove_events", tmp_path, event_ids=[event_id])
+        return only(tool.propose(args, ctx)).summary
+
+    assert card("lila0001") == "Remove schedule event: watch Lila — Wed 18 Nov, 12 AM–1 AM"
+    assert card("lila0002") == "Remove schedule event: watch Lila — Wed 18 Nov, 8 AM–6 PM"
+    assert card("gym00001") == "Remove schedule event: gym — every occurrence"
 
 
 # ── One occurrence of a repeating event, and ending a series ──────────────────

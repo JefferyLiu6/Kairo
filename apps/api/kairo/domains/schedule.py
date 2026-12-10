@@ -52,7 +52,7 @@ from kairo.domains.registry import Answer, DomainSpec, NotThisDomain, Proposal, 
 from kairo.storage.store import ScheduleEntry, expand_series, load_schedule
 from kairo.tools.calendar.service import CalendarService, is_google_calendar_connected
 from kairo.tools.resolvers.schedule import _google_event_ref, resolve_schedule_targets
-from kairo.utils.formatters import _format_schedule_remove_summary, _format_time_natural
+from kairo.utils.formatters import _format_time_natural
 from kairo.utils.parsing.datetime import _smart_end_time
 
 _DATE = r"^\d{4}-\d{2}-\d{2}$"
@@ -784,21 +784,23 @@ def _propose_update(args: UpdateEvent, ctx: ToolContext) -> Proposal:
 
 
 def _propose_remove(args: RemoveEvents, ctx: ToolContext) -> Proposal:
-    """One command for every event named, so the user is asked once and shown each title."""
+    """One command for every event named, so the user is asked once and shown each one."""
     known = {event.id: event for event in load_events(ctx)}
     events = [known[event_id] for event_id in dict.fromkeys(args.event_ids)]
     google = [ref for event in events for ref in _external_refs(event, ctx).get("googleEvents", [])]
     command = ScheduleRemoveCommand.model_validate({"ids": [event.id for event in events],
                                                     **({"googleEvents": google} if google else {})})
+
+    # Every event is named with when it is, one event or several: two events can share a title, and
+    # removing cannot be undone, so the user approves something they can check.
+    def named(event: Event) -> str:
+        when = "every occurrence" if event.repeats else ", ".join(
+            part for part in (_day(event.date) if event.date else "", _hours(event.start, event.end)) if part)
+        return event.title + (f" — {when}" if when else "")
     if len(events) == 1:
-        summary = _format_schedule_remove_summary([events[0].title])
+        summary = f"Remove schedule event: {named(events[0])}"
     else:
-        # Every event is named with when it is, so the user approves a list they can check.
-        def line(event: Event) -> str:
-            when = "every occurrence" if event.repeats else ", ".join(
-                part for part in (_day(event.date) if event.date else "", _hours(event.start, event.end)) if part)
-            return f"- {event.title}" + (f" — {when}" if when else "")
-        summary = "\n".join([f"Remove {len(events)} schedule events:", *(line(event) for event in events)])
+        summary = "\n".join([f"Remove {len(events)} schedule events:", *(f"- {named(event)}" for event in events)])
     return [action_from_command("schedule_remove", command, risk_level="medium", requires_approval=True,
                                 summary=summary)]
 
