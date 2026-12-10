@@ -5,7 +5,9 @@ task is due as a moment in time, and what a reply may say about it.
 A task gets a reminder email only if it has a due time ("2026-11-12T16:00:00"); a task due on a
 day with no time gets none. The email is sent by a loop in the API process (kairo/api/reminders.py),
 and only to an account that has turned reminder emails on. So a reply that stores such a task says
-which it is: an email will come, or reminder emails are off and none will.
+which it is: an email will come, or reminder emails are off and none will. That none will come is
+said once to an account, the first time it stores such a task, and again only if it has had
+reminder emails on in between.
 """
 from __future__ import annotations
 
@@ -15,7 +17,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from kairo.core.domain.receipt import Receipt
 from kairo.storage import admin_store
-from kairo.storage.user_store import reminder_settings
+from kairo.storage.user_store import reminder_settings, tell_reminders_off_once
 from kairo.utils.clock import calendar_zone
 
 WILL_BE_SENT = "You'll get a reminder email when it is due."
@@ -74,10 +76,11 @@ def reply_note(receipts: Sequence[Receipt], user_id: str, data_dir: str, now: da
     settings = reminder_settings(data_dir, user_id)
     if settings is None:
         return ""
-    if settings.is_demo:
-        return NOT_IN_DEMO
-    if not settings.on:
-        return OFF
+    if settings.is_demo or not settings.on:
+        # No email will come. That is said once, the first time it matters, and not in every reply.
+        if not tell_reminders_off_once(data_dir, user_id):
+            return ""
+        return NOT_IN_DEMO if settings.is_demo else OFF
     if admin_store.is_off(data_dir, "reminders"):
         return PAUSED
     return WILL_BE_SENT if count == 1 else WILL_BE_SENT_EACH

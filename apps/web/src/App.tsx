@@ -7,6 +7,7 @@ import { HistoryPanel } from "./components/HistoryPanel";
 import { SchedulePanel } from "./components/SchedulePanel";
 import { DecisionTracePanel } from "./components/DecisionTracePanel";
 import { AboutMePanel } from "./components/AboutMePanel";
+import { TesterGuide, guideSeen, markGuideSeen } from "./components/TesterGuide";
 import { KairoPanel } from "./components/KairoPanel";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
@@ -21,7 +22,7 @@ import { PrivacyPage, TermsPage } from "./pages/LegalPage";
 import { BETA_NOTICE } from "./lib/site";
 import { streamChat, fetchSession, reportTurn } from "./api";
 import { useSpeech } from "./hooks/useSpeech";
-import { nextCreditRefill, outOfCreditsMessage } from "./lib/credits";
+import { isApprovalCommand, nextCreditRefill, outOfCreditsMessage } from "./lib/credits";
 import type { Message, Mode } from "./types";
 
 function makeId() {
@@ -53,6 +54,12 @@ function MainApp() {
   const [calendarFull, setCalendarFull] = useState(false);
   const [traceOpen, setTraceOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  // The guide is put in front of an account once on each device, and stays one press away after that.
+  useEffect(() => {
+    if (user && !user.isDemo && !guideSeen(user.id)) setGuideOpen(true);
+  }, [user?.id, user?.isDemo]);
+  const closeGuide = () => { if (user) markGuideSeen(user.id); setGuideOpen(false); };
   const [scheduleRefreshNonce, setScheduleRefreshNonce] = useState(0);
   const [pmPetRewardNonce, setPmPetRewardNonce] = useState(0);
   const [agentActivity, setAgentActivity] = useState<string | null>(null);
@@ -150,7 +157,7 @@ function MainApp() {
   const handleSubmit = useCallback(async (overrideText?: string) => {
     const text = (overrideText ?? input).trim();
     if (!text || busy) return;
-    if (user && user.creditsRemaining <= 0) return;
+    if (user && user.creditsRemaining <= 0 && !isApprovalCommand(text)) return;
 
     const sessionId = sessionIdRef.current;
 
@@ -260,6 +267,7 @@ function MainApp() {
           mode === "personal-manager" ? () => setTraceOpen((v) => !v) : undefined
         }
         onAbout={mode === "personal-manager" ? () => setAboutOpen(true) : undefined}
+        onGuide={() => setGuideOpen(true)}
         agentBusy={busy}
         onStopAgent={handleStop}
         onNewChat={mode === "personal-manager" ? handleNewPmSession : handleClear}
@@ -325,6 +333,7 @@ function MainApp() {
                 onSpeak={speech.speakDirect}
                 onShowTrace={() => setTraceOpen(true)}
                 onReport={async (asked, reply, note) => { await reportTurn(sessionIdRef.current, asked, reply, note); }}
+                onGuide={() => setGuideOpen(true)}
               />
               <InputBar
                 mode={mode}
@@ -389,6 +398,12 @@ function MainApp() {
 
       {aboutOpen && (
         <AboutMePanel refreshNonce={scheduleRefreshNonce} onClose={() => setAboutOpen(false)} />
+      )}
+
+      {guideOpen && user && (
+        <TesterGuide onClose={closeGuide} onTry={busy ? undefined : handleAction}
+          onFeedback={async (note) => { await reportTurn(sessionIdRef.current, "", "", note); }}
+          messagesLeft={user.creditsRemaining} isDemo={user.isDemo} />
       )}
 
       {traceOpen && (

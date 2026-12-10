@@ -34,6 +34,9 @@
   go out within an hour, and Kairo does not know whether an email it handed to
   the mail provider reached the inbox. A due time is read in the timezone the
   account's browser last reported. The reminder email is in English.
+- That no reminder email will come is said to an account once, not in every
+  reply. Someone who misses it, or forgets, is not told again until they have
+  had reminder emails on and off.
 - Only a web chat reply says whether a reminder email will be sent. The
   assistant cannot turn reminders on or answer questions about the setting.
 - Not built yet: forgetting a remembered fact, changing a task's due date, and

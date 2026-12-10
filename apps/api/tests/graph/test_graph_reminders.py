@@ -39,6 +39,22 @@ def test_with_reminders_off_the_reply_says_no_email_will_be_sent(chat, account):
     assert "no email will be sent" in reminders.OFF and "Account security" in reminders.OFF
 
 
+def test_that_no_email_will_come_is_said_once_and_again_only_after_reminders_were_on(chat, account):
+    """Said in every reply, it is noise to someone who chose not to have reminder emails."""
+    bank = call("add_todos", items=[item("call the bank", "2026-11-13", "09:00")])
+    letter = call("add_todos", items=[item("post the letter", "2026-11-13", "17:30")])
+
+    dentist(chat)
+    assert chat(DENTIST).endswith(reminders.OFF)
+    chat.model.append(bank)
+    assert chat("tomorrow remind me at 9am to call the bank") == "Added task: call the bank — due Fri 13 Nov, 9 AM."
+
+    set_reminders(chat.data_dir, account, True)
+    set_reminders(chat.data_dir, account, False)            # they had them, and turned them off
+    chat.model.append(letter)
+    assert chat("tomorrow remind me at 5:30pm to post the letter").endswith(reminders.OFF)
+
+
 def test_with_reminders_on_the_reply_says_an_email_will_be_sent(chat, account):
     with time_machine.travel(THURSDAY, tick=False):
         set_reminders(chat.data_dir, account, True)

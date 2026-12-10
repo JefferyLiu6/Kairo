@@ -215,7 +215,8 @@ Data storage:
   fallback logs.
 - A registered account gets `USER_DAILY_CREDITS` credits each UTC day (default
   25), and a beta tester `BETA_DAILY_CREDITS` (default 100). A demo account gets
-  12, once. Each accepted chat turn consumes one credit.
+  12, once. Each accepted chat turn consumes one credit; pressing Approve or
+  Reject on a card consumes none.
 - The Vercel deployment proxies `/api/*` to the backend through
   `apps/web/vercel.json`. This keeps auth cookies first-party on mobile browsers.
 - These stores are intentionally gitignored and should be backed up or destroyed

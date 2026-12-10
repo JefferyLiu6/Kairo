@@ -89,7 +89,9 @@ export function PrivacyPage() {
       <li><strong>Replies you report.</strong> Under each of Kairo’s replies is “Report this reply”.
         If you use it, Kairo stores the message you sent, that reply and any note you add, with the
         internal identifier of your account, so the person who runs Kairo can see what went wrong.
-        Nothing is sent unless you press Send, and nothing else from your account goes with it.</li>
+        Nothing is sent unless you press Send, and nothing else from your account goes with it.
+        Feedback you write in the guide is kept the same way: what you wrote, with that
+        identifier.</li>
       <li><strong>A record of what the person who runs Kairo does.</strong> Each time they look up,
         disable, enable or delete an account, the time and the account’s internal identifier are
         written down. The record does not hold your email address.</li>

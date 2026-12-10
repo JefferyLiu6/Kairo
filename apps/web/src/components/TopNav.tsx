@@ -7,6 +7,8 @@ type Props = {
   onSchedule?: () => void;
   onTrace?: () => void;
   onAbout?: () => void;
+  /** Opens the guide for testers, which is also where feedback is sent from. */
+  onGuide?: () => void;
   onStopAgent?: () => void;
   agentBusy?: boolean;
   onNewChat: () => void;
@@ -19,6 +21,7 @@ export function TopNav({
   onSchedule,
   onTrace,
   onAbout,
+  onGuide,
   onStopAgent,
   agentBusy,
   onNewChat,
@@ -93,6 +96,17 @@ export function TopNav({
             </svg>
           </button>
         )}
+        {onGuide && (
+          <button type="button" className="topnav-action-btn topnav-guide-btn" onClick={onGuide}
+            aria-label="Guide and feedback" title="Guide and feedback: what to try, and how to tell us what went wrong">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              <circle cx="12" cy="16.6" r="0.9" fill="currentColor" />
+            </svg>
+            <span className="topnav-guide-label">Guide</span>
+          </button>
+        )}
         <button type="button" className="topnav-action-btn" onClick={onHistory} aria-label="Chat history" title="Chat history">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke="currentColor" strokeWidth="1.5" />
@@ -108,7 +122,7 @@ export function TopNav({
           <div className="topnav-user">
             <span
               className={`topnav-credits${user.creditsRemaining <= 0 ? " exhausted" : ""}`}
-              title={`Each message to Kairo, and each approval or rejection, uses one. ${user.creditsRemaining} left ${user.isDemo ? "in this demo" : "today"}.`}
+              title={`Each message to Kairo uses one. Approving or rejecting a card does not. ${user.creditsRemaining} left ${user.isDemo ? "in this demo" : "today"}.`}
             >
               <span className="topnav-credits-count">{user.creditsRemaining}</span>
               <span className="topnav-credits-label">{user.creditsRemaining === 1 ? "message" : "messages"} left</span>

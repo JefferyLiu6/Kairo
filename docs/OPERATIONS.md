@@ -140,6 +140,12 @@ around the time shown. Mark a report resolved when it is dealt with. A report is
 deleted after 90 days, is in the user's export, and goes when their account is
 deleted.
 
+The same list holds feedback that is about no one reply. The web app has a
+guide for testers ("Guide" in the top bar, shown once to each account on a
+device): what to try, what Kairo cannot do yet, and a box to write in. What is
+written there arrives with the account id and no message or reply, and the page
+shows it as "Feedback, about no one reply".
+
 **Record of admin actions.** Everything done from the page is written down, a
 look included: when, which admin, what, and the id it was about. An account is
 recorded by its id, never its email. The record is kept for 365 days and nothing

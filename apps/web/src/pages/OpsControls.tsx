@@ -302,11 +302,13 @@ export function Reports({ onChanged }: { onChanged: () => void }) {
     <ul className="ops-list">{(reports ?? []).map((one) => (
       <li key={one.id} className="ops-report">
         <p className="ops-note">{when(one.at)} · account <code>{one.user_id}</code> · trace session <code>{one.trace_session}</code></p>
-        <dl className="ops-turn">
-          <dt>They said</dt><dd>{one.message || "(not sent)"}</dd>
-          <dt>Kairo replied</dt><dd>{one.reply}</dd>
-          <dt>Their note</dt><dd>{one.note || "(none)"}</dd>
-        </dl>
+        {one.reply
+          ? <dl className="ops-turn">
+              <dt>They said</dt><dd>{one.message || "(not sent)"}</dd>
+              <dt>Kairo replied</dt><dd>{one.reply}</dd>
+              <dt>Their note</dt><dd>{one.note || "(none)"}</dd>
+            </dl>
+          : <dl className="ops-turn"><dt>Feedback, about no one reply</dt><dd>{one.note}</dd></dl>}
         {one.resolved_at
           ? <p className="ops-note">Resolved {when(one.resolved_at)} by {one.resolved_by}.</p>
           : <button type="button" className="ops-btn" disabled={busy !== ""} onClick={() => void resolve(one.id)}>

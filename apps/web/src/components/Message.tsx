@@ -21,7 +21,14 @@ function ReportReply({ onReport }: { onReport: (note: string) => Promise<void> }
 
   if (state === "sent") return <p className="msg-report-done" role="status">Sent to the Kairo team. Thank you.</p>;
   if (state === "closed") {
-    return <button type="button" className="msg-report-btn" onClick={() => setState("open")}>Report this reply</button>;
+    return (
+      <button type="button" className="msg-report-btn msg-report-open" onClick={() => setState("open")}>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M5 21V4m0 0h11l-2 4 2 4H5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        Report this reply
+      </button>
+    );
   }
 
   async function send() {
