@@ -178,7 +178,11 @@ Kairo uses a simple account-level credit system to control public-demo cost.
   They are refilled the first time the account is seen on a new UTC day; unused
   credits do not carry over.
 - Demo users start with 12 credits, which are not refilled.
-- Each accepted chat/stream turn consumes one credit.
+- Each accepted chat/stream turn consumes one credit. The press of Approve or
+  Reject on a card (the message `approve <id>` or `reject <id>`, and nothing
+  else) consumes none: it answers a question Kairo asked and no model reads it,
+  so a card can be answered by an account that has no credits left. It is still
+  rate limited like any other request.
 - Requests with no remaining credits return `402`.
 
 Credits and the date of the last refill are stored on the user row in
@@ -429,7 +433,9 @@ logged is also bounded in how long it stays.
     being told what it sends: the message it answered, the reply, their note, and
     their account id. It is in the account's export, it is erased when the
     account is deleted, and it is deleted after 90 days. A user may send 20 an
-    hour (`FEEDBACK_RATE_LIMIT_HOURLY`).
+    hour (`FEEDBACK_RATE_LIMIT_HOURLY`). Feedback written in the guide ("Guide"
+    in the top bar) is the same record with no message and no reply: the note
+    and the account id.
 - **`/health/ready` and `/health/alerts` are public**, so that a monitor can read
   them. They say whether the account database opens, whether the disk has room,
   whether the model provider accepts the key, and how many requests, turns and

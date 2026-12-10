@@ -63,7 +63,8 @@ CREATE TABLE IF NOT EXISTS users (
     disabled_at     TEXT,           -- set while an admin has the account disabled
     timezone        TEXT,           -- the IANA zone the account's browser last reported
     reminders_on_at TEXT,           -- when reminder emails were turned on; NULL while they are off
-    is_beta         INTEGER NOT NULL DEFAULT 0   -- a beta tester: invited by an admin, with the larger daily allowance
+    is_beta         INTEGER NOT NULL DEFAULT 0,  -- a beta tester: invited by an admin, with the larger daily allowance
+    reminders_off_told INTEGER NOT NULL DEFAULT 0  -- a reply has said that reminder emails are off for this account
 );
 
 CREATE TABLE IF NOT EXISTS auth_sessions (
@@ -113,6 +114,7 @@ def init_users_db(data_dir: str) -> None:
         "ALTER TABLE users ADD COLUMN timezone TEXT",
         "ALTER TABLE users ADD COLUMN reminders_on_at TEXT",
         "ALTER TABLE users ADD COLUMN is_beta INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE users ADD COLUMN reminders_off_told INTEGER NOT NULL DEFAULT 0",
     ):
         try:
             conn.execute(stmt)
@@ -371,10 +373,21 @@ def set_reminders(data_dir: str, user_id: str, on: bool) -> bool:
     time they were first turned on. False if there is no such account."""
     with _conn(data_dir) as db:
         if on:
-            return db.execute("UPDATE users SET reminders_on_at = COALESCE(reminders_on_at, ?), updated_at = ? "
-                              "WHERE id = ?", (_now(), _now(), user_id)).rowcount == 1
+            # Turned off again later, the account is told once more that no email will come.
+            return db.execute("UPDATE users SET reminders_on_at = COALESCE(reminders_on_at, ?), "
+                              "reminders_off_told = 0, updated_at = ? WHERE id = ?",
+                              (_now(), _now(), user_id)).rowcount == 1
         return db.execute("UPDATE users SET reminders_on_at = NULL, updated_at = ? WHERE id = ?",
                           (_now(), user_id)).rowcount == 1
+
+
+def tell_reminders_off_once(data_dir: str, user_id: str) -> bool:
+    """Whether a reply should say now that no reminder email will be sent for this account. True
+    the first time it is asked, and never again until reminder emails have been on and off again:
+    said in every reply, it is noise to someone who has chosen not to have them."""
+    with _conn(data_dir) as db:
+        return db.execute("UPDATE users SET reminders_off_told = 1 WHERE id = ? AND reminders_off_told = 0",
+                          (user_id,)).rowcount == 1
 
 
 def accounts_to_remind(data_dir: str) -> list[ReminderAccount]:

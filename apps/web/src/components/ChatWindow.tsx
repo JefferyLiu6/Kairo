@@ -15,7 +15,7 @@ const ACCOUNT_SUGGESTIONS = [...SHARED_SUGGESTIONS, "What do I have tomorrow?"];
 /** How close to the bottom (px) still counts as "following" the conversation. */
 const STICK_TO_BOTTOM_PX = 80;
 
-function KairoEmptyState({ onAction }: { onAction?: (t: string) => void }) {
+function KairoEmptyState({ onAction, onGuide }: { onAction?: (t: string) => void; onGuide?: () => void }) {
   const { user } = useAuth();
   const suggestions = user?.isDemo ? SHARED_SUGGESTIONS : ACCOUNT_SUGGESTIONS;
   return (
@@ -51,6 +51,11 @@ function KairoEmptyState({ onAction }: { onAction?: (t: string) => void }) {
           ))}
         </div>
       )}
+      {onGuide && (
+        <button type="button" className="empty-guide-link" onClick={onGuide}>
+          New here? What to try, what Kairo can't do yet, and how to send feedback
+        </button>
+      )}
     </div>
   );
 }
@@ -67,6 +72,8 @@ type Props = {
   onShowTrace?: () => void;
   /** Reports a reply as wrong: the message it answered, the reply, and the user's note. */
   onReport?: (message: string, reply: string, note: string) => Promise<void>;
+  /** Opens the guide for testers. */
+  onGuide?: () => void;
 };
 
 /** What the user said that the reply at `index` answered: the nearest message of theirs before it. */
@@ -77,7 +84,7 @@ function askedBefore(messages: MessageType[], index: number): string {
   return "";
 }
 
-export function ChatWindow({ messages, agentActivity, progressSteps, onStopAgent, onAction, onSpeak, onShowTrace, onReport }: Props) {
+export function ChatWindow({ messages, agentActivity, progressSteps, onStopAgent, onAction, onSpeak, onShowTrace, onReport, onGuide }: Props) {
   const { user } = useAuth();
   const scrollRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
@@ -126,7 +133,7 @@ export function ChatWindow({ messages, agentActivity, progressSteps, onStopAgent
     <div className="chat-window" ref={scrollRef} onScroll={handleScroll}>
       <div className="sr-only" aria-live="polite">{announcement}</div>
       {messages.length === 0 ? (
-        <KairoEmptyState onAction={onAction} />
+        <KairoEmptyState onAction={onAction} onGuide={onGuide} />
       ) : (
         <div className="messages-list">
           {messages.map((msg, index) => (

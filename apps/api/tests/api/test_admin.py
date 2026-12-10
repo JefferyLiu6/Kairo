@@ -255,7 +255,7 @@ def test_a_reported_turn_reaches_the_admin_with_the_value_its_traces_carry(clien
     sign_in(client, PERSON)
     sent = report(client)
     assert sent.status_code == 201 and set(sent.json()) == {"id"}
-    assert report(client, reply="").status_code == 422                  # there has to be a reply to report
+    assert report(client, reply="", note="").status_code == 422         # it has to name a reply or say something
     assert client.get("/ops/feedback").status_code == 403               # the queue is not theirs to read
 
     admin(client)
@@ -271,6 +271,17 @@ def test_a_reported_turn_reaches_the_admin_with_the_value_its_traces_carry(clien
     assert client.get("/ops/feedback").json()["feedback"] == []
     (resolved,) = client.get("/ops/feedback?resolved=true").json()["feedback"]
     assert resolved["resolved_by"] == ADMIN and client.get("/ops/stats").json()["open_reports"] == 0
+
+
+def test_feedback_about_no_one_reply_reaches_the_admin_as_the_note_alone(client):
+    person = account(client, PERSON)
+    sign_in(client, PERSON)
+    assert report(client, message="", reply="", note="the calendar is hard to read on my phone").status_code == 201
+
+    admin(client)
+    (entry,) = client.get("/ops/feedback").json()["feedback"]
+    assert (entry["message"], entry["reply"], entry["note"], entry["user_id"]) == (
+        "", "", "the calendar is hard to read on my phone", person.id)
 
 
 def test_what_a_user_reported_is_in_their_export_and_is_limited_per_hour(client, monkeypatch):

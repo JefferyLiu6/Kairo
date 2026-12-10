@@ -21,7 +21,7 @@ from kairo.utils.clock import CalendarTimezoneMiddleware
 from kairo.api import turns
 from kairo.storage import idempotency
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from kairo.api.rate_limit import RateLimitRule, enforce_rate_limit, env_limit, request_ip_bucket, user_bucket
 from kairo.core.llm_env import load_default_llm_from_env
@@ -34,6 +34,7 @@ from kairo.storage.calendar_store import CalendarTokenKeyError, list_calendar_ac
 from kairo.storage.control_store import expire_due_approvals, get_approval_request, list_approval_requests, list_audit_events, list_all_audit_events
 from kairo.storage.decision_log import list_turn_decisions, list_all_turn_decisions
 from kairo.storage.store import ScheduleData, get_upcoming_events, load_schedule as _load_schedule, load_todos as _load_todos, save_schedule as _save_schedule
+from kairo.agents.approvals.command import is_approval_command
 from kairo.agents.approvals.flow import approve_pm_request, reject_pm_request
 from kairo.core.domain.session import normalize_pm_session_id
 from kairo.storage.user_store import User, consume_user_credit, init_users_db
@@ -511,6 +512,11 @@ async def orchestrator_stream(req: PMChatRequest, request: Request):
     except ThreadOwnershipError:
         raise HTTPException(status_code=404, detail="Session not found")
 
+    # Pressing Approve or Reject on a card sends "approve <id>" or "reject <id>". That answers a
+    # question Kairo asked: it is not a new request and no model reads it, so it costs no credit,
+    # and a card can still be answered by someone who has none left.
+    free = is_approval_command(req.message)
+
     # A message sent again with the same Idempotency-Key (the client's retry after a dropped
     # connection, a double submit) is carried out once: a retry follows the turn still running,
     # or gets the stored reply of the one that finished, and uses no credit.
@@ -532,11 +538,12 @@ async def orchestrator_stream(req: PMChatRequest, request: Request):
         if claimed.outcome == "done":
             return _sse_response(turns.replay(claimed.response or ""))
         try:
-            _consume_credit_or_402(user)
+            if not free:
+                _consume_credit_or_402(user)
         except HTTPException:
             idempotency.release(_service_data_dir(), user.id, key)
             raise
-    else:
+    elif not free:
         _consume_credit_or_402(user)
     env = load_default_llm_from_env()
     config = OrchestratorConfig(
@@ -593,13 +600,20 @@ def _sse_response(lines) -> StreamingResponse:
 class ReportTurnRequest(BaseModel):
     session_id: str = Field(default="default", max_length=200)
     message: str = Field(default="", max_length=4000)      # what the user said
-    reply: str = Field(min_length=1, max_length=8000)       # the reply they are reporting
-    note: str = Field(default="", max_length=1000)          # what was wrong with it, if they say
+    reply: str = Field(default="", max_length=8000)         # the reply they are reporting; empty for feedback about no one reply
+    note: str = Field(default="", max_length=1000)          # what was wrong, in their words
+
+    @model_validator(mode="after")
+    def _says_something(self) -> "ReportTurnRequest":
+        if not self.reply.strip() and not self.note.strip():
+            raise ValueError("a report names a reply, or says something in its note")
+        return self
 
 
 @app.post("/personal-manager/feedback", status_code=201)
 def report_turn(body: ReportTurnRequest, request: Request) -> dict:
-    """Send one reply to the Kairo team as wrong: the message, the reply and the user's note.
+    """Send one reply to the Kairo team as wrong: the message, the reply and the user's note. With
+    no reply it is feedback about nothing in particular, and the note is all of it.
 
     It is the user's choice each time, and the page says what is sent before they send it. The
     report is kept with the `session` value the thread's traces carry, so an admin can find the

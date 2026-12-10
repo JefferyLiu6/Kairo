@@ -22,3 +22,8 @@ test('a registered account is told when its credits refill, and a demo account i
   assert.match(credits.outOfCreditsMessage(false, now), /refill at \d/);
   assert.doesNotMatch(credits.outOfCreditsMessage(true, now), /refill/);
 });
+
+test('only the press of Approve or Reject is free to send with no messages left', () => {
+  for (const text of ['approve 1a2b3c4d', 'Reject 1a2b3c4d', 'approve', ' reject ']) assert.equal(credits.isApprovalCommand(text), true, text);
+  for (const text of ['yes', 'approve it', 'approve 1a2b3c4d and add milk', 'approved', '']) assert.equal(credits.isApprovalCommand(text), false, text);
+});

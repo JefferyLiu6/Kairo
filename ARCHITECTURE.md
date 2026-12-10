@@ -160,8 +160,10 @@ What holds for every turn:
   with a due time, or sets or moves one on a task that is on the list, `respond`
   adds one line from the account's setting
   (`kairo/tools/reminders.py`): an email will be sent, or reminder emails are
-  off and none will. The voice model is not shown that line, and it is sent as
-  written. The emails are sent by a loop in the API process
+  off and none will. That none will come is said to an account once, and again
+  only if it has had reminder emails on in between: in every reply it was noise
+  to someone who chose not to have them. The voice model is not shown that
+  line, and it is sent as written. The emails are sent by a loop in the API process
   (`kairo/api/reminders.py`) that looks each minute for tasks that came due and
   keeps its record in `reminders.db` (`kairo/storage/reminder_store.py`).
 - **One parse.** The arguments are the command. Nothing re-reads text
