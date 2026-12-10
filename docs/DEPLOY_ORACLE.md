@@ -153,7 +153,22 @@ Once that works, suspend the Render service (Render dashboard â†’ the service â†
   the account to Pay As You Go keeps Always Free resources free and stops
   reclaiming; set a budget alert at $1 if you do.
 - **One server**: the backend runs as a single instance with SQLite, which is
-  the design; there is a few seconds of downtime while `deploy.sh` restarts it.
+  the design; nothing listens for a few seconds while `deploy.sh` or
+  `dc.sh restart backend` restarts it. Caddy holds a request that arrives in
+  that gap and keeps trying to connect for up to 30 seconds
+  (`lb_try_duration` in the `Caddyfile`), so the person waits a little longer
+  for the reply instead of getting a 502. This depends on the backend letting
+  go of its port the moment it is asked to stop, which uvicorn does;
+  `apps/api/main.py` must install no signal handler of its own
+  (`tests/api/test_shutdown.py`). A reply already in flight gets 8 seconds to
+  finish (`--timeout-graceful-shutdown` in `Dockerfile.agent-python`); past
+  that the turn is cancelled, recorded as interrupted, and the person is told
+  to check what was saved. If the backend stays down past 30 seconds Caddy
+  answers 502 and the web app says that Kairo can't be reached.
+- **Changing the `Caddyfile`**: it is mounted into the Caddy container as one
+  file, and a running container keeps the copy it started with. `deploy.sh`
+  compares the two and restarts Caddy when they differ, which drops
+  connections for a second or two.
 - **The IP is the address**: if you delete and recreate the VM, its IP and so
   its `sslip.io` hostname change; update `API_DOMAIN`, `PUBLIC_URL` and
   `vercel.json` to match.

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { lookAtInvite } from "../api";
+import { lookAtInvite, whatToSay } from "../api";
 import { useAuth } from "../contexts/AuthContext";
 import { BETA_NOTICE } from "../lib/site";
 import { EntryBrand } from "./EntryBrand";
@@ -24,7 +24,7 @@ export function InvitePage() {
     let active = true;
     lookAtInvite(token)
       .then((invited) => { if (active) setEmail(invited); })
-      .catch((err) => { if (active) setGone(err instanceof Error ? err.message : "This invitation could not be opened."); });
+      .catch((err) => { if (active) setGone(whatToSay(err, "This invitation could not be opened.")); });
     return () => { active = false; };
   }, [token]);
 
@@ -33,7 +33,7 @@ export function InvitePage() {
     if (busy) return;
     setBusy(true); setError("");
     try { await acceptInvite(token, name.trim(), password); }
-    catch (err) { setError(err instanceof Error ? err.message : "Please try again."); setBusy(false); }
+    catch (err) { setError(whatToSay(err, "Please try again.")); setBusy(false); }
   }
 
   // Signed in, by this invitation or already: the app is the place to be.

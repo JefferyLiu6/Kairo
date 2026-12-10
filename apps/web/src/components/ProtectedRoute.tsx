@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { EntryBrand } from "../pages/EntryBrand";
 import { Navigate } from "react-router-dom";
 import { WalkthroughLink } from "./WalkthroughLink";
+import { whatToSay } from "../api";
 
 export function ProtectedRoute({ children, demo = false }: { children: ReactNode; demo?: boolean }) {
   const { user, loading, tryDemo } = useAuth();
@@ -16,7 +17,7 @@ export function ProtectedRoute({ children, demo = false }: { children: ReactNode
     setDemoStarting(true);
     tryDemo()
       .catch((err) => {
-        setError(err instanceof Error ? err.message : "Could not start demo");
+        setError(whatToSay(err, "Could not start demo"));
       })
       .finally(() => setDemoStarting(false));
   }, [demo, loading, user, demoStarting, error, tryDemo]);

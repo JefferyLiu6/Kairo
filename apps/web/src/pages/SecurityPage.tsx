@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { fetchSecurity, setupMfa, updateMfa, type SecurityStatus } from "../api";
+import { fetchSecurity, setupMfa, updateMfa, type SecurityStatus, whatToSay } from "../api";
 import { useAuth } from "../contexts/AuthContext";
 import { AccountData } from "./AccountData";
 import { ReminderEmails } from "./ReminderEmails";
@@ -19,7 +19,7 @@ export function SecurityPage() {
   useEffect(() => {
     let active = true;
     if (!user?.isDemo) fetchSecurity().then(s => { if (active) setStatus(s); })
-      .catch(e => { if (active) setError(e.message); });
+      .catch(e => { if (active) setError(whatToSay(e, "Could not load your security settings. Try again.")); });
     return () => { active = false; };
   }, [user?.id, user?.isDemo]);
   useEffect(() => {
@@ -40,7 +40,7 @@ export function SecurityPage() {
         setStatus(s => s ? { ...s, mfa_enabled: result.mfa_enabled, recovery_codes_remaining: result.recovery_codes.length } : s);
         setMessage(action === "disable" ? "MFA disabled. Other devices were signed out." : "MFA is enabled. Save your recovery codes now. Other devices were signed out.");
       }
-    } catch (err) { setError(err instanceof Error ? err.message : "Please try again."); }
+    } catch (err) { setError(whatToSay(err, "Please try again.")); }
     finally { setBusy(false); }
   }
   function submit(e: FormEvent) { e.preventDefault(); void act(setup ? "enable" : status?.mfa_enabled ? "recovery" : "setup"); }

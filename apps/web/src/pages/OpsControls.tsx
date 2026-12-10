@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   createInvite, deleteAccountAsAdmin, fetchAdminLog, fetchInvites, fetchReports, fetchSwitches, findAccount,
   resolveReport, revokeInvite, setAccountBeta, setAccountDisabled, setSwitch,
+  whatToSay,
 } from "../api";
 import {
   logLine, switchTitle, when, type OpsAccount, type OpsInvite, type OpsLogEntry, type OpsReport, type OpsSwitch,
 } from "../lib/ops";
 
 function message(err: unknown): string {
-  return err instanceof Error ? err.message : "Please try again.";
+  return whatToSay(err, "Please try again.");
 }
 
 /** Turn new accounts, the demo or chat off without a deploy, and back on. */

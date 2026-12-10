@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 import type { Message as MessageType } from "../types";
 import { ApprovalCard } from "./ApprovalCard";
 import { parseApproval } from "../approval";
+import { whatToSay } from "../api";
 
 type Props = {
   message: MessageType;
@@ -37,7 +38,7 @@ function ReportReply({ onReport }: { onReport: (note: string) => Promise<void> }
       await onReport(note.trim());
       setState("sent");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send it. Try again.");
+      setError(whatToSay(err, "Could not send it. Try again."));
       setState("open");
     }
   }

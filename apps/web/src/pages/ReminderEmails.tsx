@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { fetchReminders, setReminders, turnOffRemindersFromEmail, type ReminderStatus } from "../api";
+import { fetchReminders, setReminders, turnOffRemindersFromEmail, type ReminderStatus, whatToSay } from "../api";
 import { EntryBrand } from "./EntryBrand";
 
 /** The switch for reminder emails on the Account security page. They are off until it is turned on. */
@@ -11,7 +11,7 @@ export function ReminderEmails() {
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    fetchReminders().then(s => { if (active) setStatus(s); }).catch(e => { if (active) setError(e.message); });
+    fetchReminders().then(s => { if (active) setStatus(s); }).catch(e => { if (active) setError(whatToSay(e, "Could not load your reminder settings. Try again.")); });
     return () => { active = false; };
   }, []);
 
@@ -24,7 +24,7 @@ export function ReminderEmails() {
       setMessage(changed.on
         ? `Reminder emails are on. An email saying so was sent to ${changed.email}; if it does not arrive, check your spam folder.`
         : "Reminder emails are off.");
-    } catch (err) { setError(err instanceof Error ? err.message : "Please try again."); }
+    } catch (err) { setError(whatToSay(err, "Please try again.")); }
     finally { setBusy(false); }
   }
 
@@ -66,7 +66,7 @@ export function RemindersOffPage() {
     if (busy) return;
     setBusy(true); setError("");
     try { setMessage((await turnOffRemindersFromEmail(token)).detail); }
-    catch (err) { setError(err instanceof Error ? err.message : "Please try again."); }
+    catch (err) { setError(whatToSay(err, "Please try again.")); }
     finally { setBusy(false); }
   }
 

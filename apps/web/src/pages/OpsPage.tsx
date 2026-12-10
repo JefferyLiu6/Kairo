@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { ADMIN_NEEDS_MFA, fetchOpsStats } from "../api";
+import { ADMIN_NEEDS_MFA, fetchOpsStats, whatToSay } from "../api";
 import { useAuth } from "../contexts/AuthContext";
 import { cost, count, dayLabel, errors, lastFullDay, seconds, switchTitle, type OpsStats } from "../lib/ops";
 import { Accounts, AdminLog, Invites, Reports, Switches } from "./OpsControls";
@@ -22,7 +22,7 @@ export function OpsPage() {
     setError("");
     fetchOpsStats(days)
       .then((loaded) => { if (active) setStats(loaded); })
-      .catch((err) => { if (active) setError(err instanceof Error ? err.message : "Could not load the figures."); });
+      .catch((err) => { if (active) setError(whatToSay(err, "Could not load the figures.")); });
     return () => { active = false; };
   }, [days, changes, user?.id, user?.isAdmin]);
 

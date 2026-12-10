@@ -4,6 +4,7 @@ import { useAuth } from "../contexts/AuthContext";
 
 import { EntryBrand } from "./EntryBrand";
 import { BETA_NOTICE } from "../lib/site";
+import { whatToSay } from "../api";
 
 export function AuthPage({ signup = false }: { signup?: boolean }) {
   const { user, loading, login, signup: createAccount } = useAuth();
@@ -32,7 +33,7 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
         await login(email.trim(), password, code.trim());
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Please try again.";
+      const message = whatToSay(err, "Please try again.");
       if (!signup && !factorStep && message.startsWith("Enter a valid authenticator or recovery code")) {
         setFactorStep(true);
         setShowPassword(false);

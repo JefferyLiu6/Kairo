@@ -151,6 +151,24 @@ look included: when, which admin, what, and the id it was about. An account is
 recorded by its id, never its email. The record is kept for 365 days and nothing
 on the page can change it.
 
+## What a person sees when something fails
+
+Never a status number, an exception's text or a proxy's error page. The web app
+turns every failed request into a sentence (`RequestFailed` and `whatToSay` in
+`apps/web/src/api.ts`; `apps/web/tests/failures.test.mjs` checks it):
+
+- A sentence the backend wrote for the person (the `detail` of its reply) is
+  shown as it is: "Invalid email or password", the words of a switch that is off.
+- 502, 503 and 504 with no such sentence, and no response at all: "Kairo can't
+  be reached right now. Check your connection, or try again in a moment."
+- Any other server error: "Something went wrong on Kairo's side. Try again."
+- A reply that stops part way: that the connection dropped, and to check what
+  was saved before sending the message again.
+
+The status and the path are written to the browser's console, where whoever is
+debugging can read them. A Google Calendar sync that failed shows that it failed
+and what to do; the provider's own error text stays in the console too.
+
 ## Errors: Sentry
 
 Set `SENTRY_DSN` and errors are sent to that Sentry project: unhandled errors,

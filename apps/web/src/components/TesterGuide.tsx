@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useModalDialog } from "../hooks/useModalDialog";
+import { whatToSay } from "../api";
 
 /** Messages worth trying first: each is something Kairo is meant to get right in one go. */
 export const GUIDE_MESSAGES = [
@@ -46,7 +47,7 @@ export function TesterGuide({ onClose, onTry, onFeedback, messagesLeft, isDemo }
       await onFeedback(note.trim());
       setNote(""); setState("sent");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send it. Try again.");
+      setError(whatToSay(err, "Could not send it. Try again."));
       setState("idle");
     }
   }

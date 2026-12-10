@@ -77,7 +77,8 @@ test('failed CSRF acquisition prevents the write', async (t) => {
     calls.push(url);
     return json({ detail: 'unavailable' }, 503);
   });
-  await assert.rejects(module.authLogout(), /503/);
+  t.mock.method(console, 'warn', () => {});
+  await assert.rejects(module.authLogout(), (err) => err.status === 503 && !/\d/.test(err.message));
   assert.deepEqual(calls, ['/auth/csrf']);
 });
 
