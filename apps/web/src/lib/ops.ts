@@ -32,7 +32,11 @@ export type OpsAccount = {
   id: string; email: string; display_name: string; created_at: string; is_demo: boolean;
   disabled_at: string | null; credits_remaining: number; last_seen_at: string | null; threads: number;
   email_verified: boolean; mfa_enabled: boolean; is_admin: boolean;
+  is_beta: boolean;         // a beta tester, with the larger daily allowance
 };
+
+/** An invitation an admin sent that has not been accepted, withdrawn or expired. */
+export type OpsInvite = { id: string; email: string; created_at: string; expires_at: string; created_by: string };
 
 /** A reply a user reported as wrong, with the `session` value its thread's traces carry. */
 export type OpsReport = {
@@ -98,6 +102,10 @@ const ACTIONS: Record<string, string> = {
   "account.disable": "Disabled an account",
   "account.enable": "Enabled an account",
   "account.delete": "Deleted an account",
+  "account.beta": "Made an account a beta tester",
+  "account.standard": "Made an account an ordinary one",
+  "invite.create": "Sent an invitation",
+  "invite.revoke": "Withdrew an invitation",
   "switch.off": "Turned off",
   "switch.on": "Turned back on",
   "feedback.view": "Read the reported replies",

@@ -172,7 +172,9 @@ route for it: it runs where `DATA_DIR` is, with shell access to the server.
 
 Kairo uses a simple account-level credit system to control public-demo cost.
 
-- A registered account has `USER_DAILY_CREDITS` credits a day (default 10).
+- A registered account has `USER_DAILY_CREDITS` credits a day (default 25). A
+  beta tester, an account an admin invited or marked as one, has
+  `BETA_DAILY_CREDITS` (default 100).
   They are refilled the first time the account is seen on a new UTC day; unused
   credits do not carry over.
 - Demo users start with 12 credits, which are not refilled.
@@ -387,6 +389,18 @@ logged is also bounded in how long it stays.
   factor, so a stolen password alone opens nothing there. Everyone else gets 403.
   The web app hides the page from non-admins, and each route checks again.
 - **What an admin can do there** (`kairo/api/admin.py`):
+  - invite one email address to be a beta tester. The link makes an account
+    with that address and no other, with its email already verified, so the
+    person invited chooses a name and a password and is signed in. The address
+    is the admin's word, not the visitor's: whoever holds a link cannot use it to
+    take an address they were not given. An address in `ADMIN_EMAILS` cannot be
+    invited, because an invited account is verified without proving its email
+    and an admin account must prove it. Only a hash of the link's token is kept;
+    a link works once, expires after 7 days, and dies when the admin withdraws
+    it or invites the same address again. The invitation holds the address until
+    it is accepted, withdrawn or expires. An invitation works while sign-ups are
+    switched off. An admin may send 30 an hour;
+  - make an account a beta tester or an ordinary one again;
   - turn new accounts, the demo, chat or reminder emails off and back on,
     without a deploy;
   - find one account by its exact email and see how it stands: name, when it was

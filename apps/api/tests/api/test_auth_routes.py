@@ -88,7 +88,7 @@ def test_login_success_sets_cookie(client):
     data = res.json()
     assert data["email"] == "user@example.com"
     assert data["is_demo"] is False
-    assert data["credits_remaining"] == 10
+    assert data["credits_remaining"] == 25
     assert "kairo_session" in res.cookies
 
 
@@ -141,7 +141,7 @@ def test_me_authenticated_returns_user(client):
     res = client.get("/auth/me")
     assert res.status_code == 200
     assert res.json()["email"] == "user@example.com"
-    assert res.json()["credits_remaining"] == 10
+    assert res.json()["credits_remaining"] == 25
 
 
 def test_auth_demo_starts_with_initial_credits(client, monkeypatch):
@@ -300,7 +300,7 @@ def test_pm_chat_consumes_one_credit(client):
 
     me = client.get("/auth/me")
     assert me.status_code == 200
-    assert me.json()["credits_remaining"] == 9
+    assert me.json()["credits_remaining"] == 24
 
 
 def test_pm_chat_returns_402_when_credits_exhausted(client):
@@ -355,7 +355,7 @@ def test_registered_credits_refill_on_a_new_day(client, refilled_on):
     _spend_all_credits("user@example.com", refilled_on)
 
     # The web app stops sending at zero, so the refill has to show before a message is sent.
-    assert client.get("/auth/me").json()["credits_remaining"] == 10
+    assert client.get("/auth/me").json()["credits_remaining"] == 25
 
     csrf = client.get("/auth/csrf").json()["csrf_token"]
     res = client.post(
@@ -364,7 +364,7 @@ def test_registered_credits_refill_on_a_new_day(client, refilled_on):
         headers={"X-CSRF-Token": csrf},
     )
     assert res.status_code == 200
-    assert client.get("/auth/me").json()["credits_remaining"] == 9
+    assert client.get("/auth/me").json()["credits_remaining"] == 24
 
 
 def test_refill_straight_from_a_message_spends_one_of_the_new_credits(tmp_path):
@@ -373,10 +373,10 @@ def test_refill_straight_from_a_message_spends_one_of_the_new_credits(tmp_path):
     data_dir = str(tmp_path)
     init_users_db(data_dir)
     user = create_user(data_dir, "direct@example.com", "hunter2hunter2", "Direct")
-    assert [consume_user_credit(data_dir, user.id) for _ in range(11)] == [9, 8, 7, 6, 5, 4, 3, 2, 1, 0, None]
+    assert [consume_user_credit(data_dir, user.id) for _ in range(26)] == [*range(24, -1, -1), None]
 
     _spend_all_credits("direct@example.com", _yesterday(), data_dir)
-    assert consume_user_credit(data_dir, user.id) == 9
+    assert consume_user_credit(data_dir, user.id) == 24
 
 
 def test_daily_credits_follow_the_setting(client, monkeypatch):

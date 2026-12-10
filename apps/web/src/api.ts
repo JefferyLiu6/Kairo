@@ -1,4 +1,4 @@
-import type { OpsAccount, OpsLogEntry, OpsReport, OpsStats, OpsSwitch } from "./lib/ops";
+import type { OpsAccount, OpsInvite, OpsLogEntry, OpsReport, OpsStats, OpsSwitch } from "./lib/ops";
 import type { ScheduleData } from "./types";
 
 // Production support: set VITE_API_BASE=/api and proxy through Vercel rewrites.
@@ -38,7 +38,7 @@ async function _isCsrfRejection(res: Response): Promise<boolean> {
 // as a different person. Return to sign-in instead of writing to that account.
 async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   const method = (init?.method ?? "GET").toUpperCase();
-  const preauth = ["/auth/login", "/auth/signup", "/auth/demo", "/auth/verification/request",
+  const preauth = ["/auth/login", "/auth/signup", "/auth/demo", "/auth/invite/look", "/auth/invite/accept", "/auth/verification/request",
     "/auth/verification/confirm", "/auth/password/forgot", "/auth/password/reset", "/auth/reminders/off"].includes(path);
   if (!preauth && _CSRF_METHODS.includes(method) && !_csrfToken) await authCsrf();
   const res = await _send(path, init);
@@ -64,6 +64,7 @@ export type AuthUser = {
   creditsRemaining: number;
   /** Whether the server lists this account as an admin. It decides what is shown; the server decides what is served. */
   isAdmin: boolean;
+  isBeta: boolean;
 };
 
 function _parseUser(data: {
@@ -73,6 +74,7 @@ function _parseUser(data: {
   is_demo?: boolean;
   credits_remaining?: number;
   is_admin?: boolean;
+  is_beta?: boolean;
 }): AuthUser {
   return {
     id: data.id,
@@ -81,6 +83,7 @@ function _parseUser(data: {
     isDemo: data.is_demo ?? false,
     creditsRemaining: data.credits_remaining ?? 0,
     isAdmin: data.is_admin ?? false,
+    isBeta: data.is_beta ?? false,
   };
 }
 
@@ -140,6 +143,24 @@ export async function authSignup(
   }
 }
 
+/** Who an invitation link is for. Fails if the link is used, withdrawn or expired. */
+export async function lookAtInvite(token: string): Promise<string> {
+  const res = await apiFetch("/auth/invite/look", { method: "POST", body: JSON.stringify({ token }) });
+  const body = await res.json().catch(() => ({})) as { email?: string; detail?: string };
+  if (!res.ok || !body.email) throw new Error(typeof body.detail === "string" ? body.detail : "This invitation could not be opened.");
+  return body.email;
+}
+
+/** Make the invited account and sign it in. */
+export async function acceptInvite(token: string, displayName: string, password: string): Promise<AuthUser> {
+  const res = await apiFetch("/auth/invite/accept", {
+    method: "POST", body: JSON.stringify({ token, display_name: displayName, password }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Check your entries and try again.");
+  return _parseUser(body);
+}
+
 export async function authLogout(): Promise<void> {
   const res = await apiFetch("/auth/logout", { method: "POST" });
   if (!res.ok) throw new Error("Sign out failed. Please try again.");
@@ -195,6 +216,19 @@ export const setAccountDisabled = (id: string, disabled: boolean) =>
 /** Delete someone's account for them. Takes its email typed again and the admin's own password and code. */
 export const deleteAccountAsAdmin = (id: string, email: string, password: string, code: string) =>
   accountRequest<{ detail: string }>(`/ops/accounts/${encodeURIComponent(id)}/delete`, { email, password, code });
+
+export type InviteResult =
+  | { status: "invited"; invite: OpsInvite; link: string; emailed: boolean }
+  | { status: "made_beta"; account: OpsAccount };
+export const fetchInvites = () =>
+  accountRequest<{ invites: OpsInvite[]; days: number; beta_daily: number; standard_daily: number }>("/ops/invites");
+/** Invite one address to be a beta tester. An address that has an account is made one on the spot. */
+export const createInvite = (email: string) => accountRequest<InviteResult>("/ops/invites", { email });
+export const revokeInvite = (id: string) =>
+  accountRequest<{ detail: string }>(`/ops/invites/${encodeURIComponent(id)}/revoke`, {});
+export const setAccountBeta = (id: string, beta: boolean) =>
+  accountRequest<{ account: OpsAccount }>(`/ops/accounts/${encodeURIComponent(id)}/${beta ? "beta" : "standard"}`, {})
+    .then((body) => body.account);
 
 export const fetchReports = (resolved: boolean) =>
   accountRequest<{ feedback: OpsReport[]; retention_days: number }>(`/ops/feedback?resolved=${resolved}`);

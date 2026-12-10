@@ -1,7 +1,7 @@
 """
 What an admin can do from the operations pages, beyond reading the service's figures
 (kairo/api/ops.py): turn parts of the service off, look up an account and disable or delete it,
-read the turns users reported as wrong, and read back the record of all of it.
+invite a beta tester, read the turns users reported as wrong, and read back the record of all of it.
 
 Every route needs an admin with two-step sign-in on (`require_admin`), and every one of them is
 written to the admin log, a look included. An account is found by its exact email only: there is
@@ -18,11 +18,14 @@ from pydantic import BaseModel, Field
 
 from kairo.api import account_data
 from kairo.api import account_mail as mail
-from kairo.api.auth import is_admin, require_admin
+from kairo.api.auth import is_admin, is_email, require_admin
 from kairo.api.rate_limit import RateLimitRule, enforce_rate_limit, user_bucket
 from kairo.storage import admin_store, identity
 from kairo.storage.admin_store import Admin
-from kairo.storage.user_store import AccountRecord, account_record, delete_user, get_user_by_id, set_account_disabled
+from kairo.storage.identity import IdentityUnavailable
+from kairo.storage.user_store import (INVITE_DAYS, AccountRecord, User, account_record, beta_daily_credits,
+                                      create_invite, delete_user, get_user_by_id, pending_invites, revoke_invite,
+                                      set_account_disabled, set_beta, user_daily_credits)
 
 router = APIRouter(prefix="/ops", tags=["ops"])
 
@@ -112,6 +115,97 @@ def set_disabled(user_id: str, request: Request, background: BackgroundTasks) ->
                         "enabled again. Nothing stored in it was changed." if disable else
                         "Your Kairo account was enabled again by the Kairo team. You can sign in as before.")
     return {"account": _account_json(account_record(_data_dir(), user_id=account.id) or account)}
+
+
+@router.post("/accounts/{user_id}/beta")
+@router.post("/accounts/{user_id}/standard")
+def set_beta_tester(user_id: str, request: Request) -> dict:
+    """Make an account a beta tester, with the larger daily allowance, or an ordinary account again."""
+    admin = _admin(request)
+    beta = request.url.path.endswith("/beta")
+    account = account_record(_data_dir(), user_id=user_id)
+    if account is None or not set_beta(_data_dir(), account.id, beta):
+        raise HTTPException(status_code=404, detail="No such account")
+    admin_store.record(_data_dir(), admin, "account.beta" if beta else "account.standard", account.id)
+    return {"account": _account_json(account_record(_data_dir(), user_id=account.id) or account)}
+
+
+# ── Invitations ───────────────────────────────────────────────────────────────
+
+class InviteRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+
+def _public_origin(request: Request) -> str:
+    """Where the web app is, for a link an admin hands to someone: the configured address, else
+    the one this request came from."""
+    try:
+        return mail.configuration()["origin"]
+    except IdentityUnavailable:
+        configured = os.environ.get("AUTH_PUBLIC_URL", "").strip().rstrip("/")
+        return configured or (request.headers.get("origin") or str(request.base_url)).rstrip("/")
+
+
+def _send_invite(email: str, link: str) -> bool:
+    """Email the invitation. False if account email is not set up or the provider did not take it;
+    the admin is shown the link either way, to send it themselves."""
+    try:
+        mail.configuration()
+        mail.send_message(email, "You're invited to try Kairo", "\n".join([
+            "You've been invited to try Kairo, a planning assistant for your calendar and tasks.", "",
+            "Choose a name and a password here, and you're in:", link, "",
+            f"The link is for this address only, works once, and expires in {INVITE_DAYS} days.", "",
+            "Kairo is in beta. Your conversations are recorded in full, and the person who runs Kairo can read "
+            "them to find and fix faults. The privacy policy on the page has the detail.", "",
+            "If you were not expecting this, ignore this email and nothing happens.",
+        ]))
+    except Exception:
+        return False        # the address and the link are not to be logged
+    return True
+
+
+@router.get("/invites")
+def list_invites(request: Request) -> dict:
+    """Invitations that have not been accepted, withdrawn or expired."""
+    _admin(request)
+    return {"invites": [asdict(invite) for invite in pending_invites(_data_dir())], "days": INVITE_DAYS,
+            "beta_daily": beta_daily_credits(), "standard_daily": user_daily_credits()}
+
+
+@router.post("/invites")
+def invite(body: InviteRequest, request: Request) -> dict:
+    """Invite one address to be a beta tester. The link makes an account with that address and no
+    other, already verified. An address that has an account is made a beta tester on the spot."""
+    admin = _admin(request)
+    enforce_rate_limit(_data_dir(), [user_bucket(admin.id, "admin_invite")],
+                       [RateLimitRule(30, 3600, "admin/invite/hour")], detail="Too many invitations. Please try again later.")
+    email = body.email.strip().lower()
+    if not is_email(email):
+        raise HTTPException(status_code=400, detail="That does not look like an email address.")
+    if is_admin(User(id="", email=email, display_name="")):
+        # An invited account is verified on the admin's word. An admin address has to prove itself.
+        raise HTTPException(status_code=400, detail="That address is in ADMIN_EMAILS. An admin account signs up the "
+                                                    "usual way and verifies its own email.")
+    account = account_record(_data_dir(), email=email)
+    if account is not None:
+        if not set_beta(_data_dir(), account.id, True):
+            raise HTTPException(status_code=400, detail="A demo account cannot be made a beta tester.")
+        admin_store.record(_data_dir(), admin, "account.beta", account.id, "invited an address that had an account")
+        return {"status": "made_beta", "account": _account_json(account_record(_data_dir(), user_id=account.id) or account)}
+    made, token = create_invite(_data_dir(), email, admin.email)
+    link = f"{_public_origin(request)}/invite#token={token}"      # in the fragment: it reaches no server log
+    emailed = _send_invite(email, link)
+    admin_store.record(_data_dir(), admin, "invite.create", made.id, "emailed" if emailed else "not emailed")
+    return {"status": "invited", "invite": asdict(made), "link": link, "emailed": emailed}
+
+
+@router.post("/invites/{invite_id}/revoke")
+def withdraw_invite(invite_id: str, request: Request) -> dict:
+    admin = _admin(request)
+    if not revoke_invite(_data_dir(), invite_id):
+        raise HTTPException(status_code=404, detail="No such invitation")
+    admin_store.record(_data_dir(), admin, "invite.revoke", invite_id)
+    return {"detail": "The invitation was withdrawn. Its link no longer works."}
 
 
 class DeleteAccountRequest(BaseModel):

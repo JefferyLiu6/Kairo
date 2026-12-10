@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback, useRef, type ReactNode } from "react";
-import { authMe, authLogin, authSignup, authLogout, authCsrf, authDemo, AUTH_REQUIRED_EVENT } from "../api";
+import { acceptInvite as sendInviteAcceptance, authMe, authLogin, authSignup, authLogout, authCsrf, authDemo, AUTH_REQUIRED_EVENT } from "../api";
 
 export type AuthUser = {
   id: string;
@@ -8,6 +8,8 @@ export type AuthUser = {
   isDemo: boolean;
   creditsRemaining: number;
   isAdmin: boolean;
+  /** A beta tester: invited by an admin, with the larger daily allowance. */
+  isBeta: boolean;
 };
 
 type AuthContextValue = {
@@ -16,6 +18,8 @@ type AuthContextValue = {
   login: (email: string, password: string, code?: string) => Promise<void>;
   signup: (email: string, password: string, displayName: string) => Promise<void>;
   tryDemo: () => Promise<void>;
+  /** Make the account an invitation is for, and sign it in. */
+  acceptInvite: (token: string, displayName: string, password: string) => Promise<void>;
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
 };
@@ -70,6 +74,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return demoAttempt.current;
   }, []);
 
+  const acceptInvite = useCallback(async (token: string, displayName: string, password: string) => {
+    const u = await sendInviteAcceptance(token, displayName, password);
+    await authCsrf();
+    setUser(u);
+  }, []);
+
   const refreshUser = useCallback(async () => {
     try {
       const u = await authMe();
@@ -90,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, signup, tryDemo, refreshUser, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, signup, tryDemo, acceptInvite, refreshUser, logout }}>
       {children}
     </AuthContext.Provider>
   );

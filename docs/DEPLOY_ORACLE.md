@@ -194,7 +194,8 @@ Optional deploy flags:
 | `REASONING_EFFORT` | `none` for `gpt-6-luna`, else not sent | Sent as `reasoning_effort` to OpenAI models; empty sends nothing. `gpt-6-luna` refuses tool calls on Chat Completions with reasoning on, and models without reasoning reject the field |
 | `PM_MODEL` | `MODEL` fallback | The small model. It rewords each reply so it sounds like an assistant |
 | `KAIRO_VOICE` | unset | Set to `off` to send replies as the records give them, without the rewording call |
-| `USER_DAILY_CREDITS` | `10` | Chat turns a registered account gets each UTC day |
+| `USER_DAILY_CREDITS` | `25` | Chat turns a registered account gets each UTC day |
+| `BETA_DAILY_CREDITS` | `100` | Chat turns a beta tester gets each UTC day: an account an admin invited or marked as one |
 | `RATE_LIMIT_RPM` | `60` | Per-IP and per-user PM requests per minute; `0` disables this limiter |
 | `PM_DEMO_RATE_LIMIT_RPM` / `PM_DEMO_RATE_LIMIT_DAILY` | `20` / `100` | Stricter PM chat limits for temporary demo users |
 | `AUTH_DEMO_RATE_LIMIT_RPM` / `AUTH_DEMO_RATE_LIMIT_DAILY` | `2` / `25` | Public demo-account creation limits by IP |
@@ -213,7 +214,8 @@ Data storage:
   traces, audit events, approvals, conversation logs, calendar mirrors, and
   fallback logs.
 - A registered account gets `USER_DAILY_CREDITS` credits each UTC day (default
-  10). A demo account gets 12, once. Each accepted chat turn consumes one credit.
+  25), and a beta tester `BETA_DAILY_CREDITS` (default 100). A demo account gets
+  12, once. Each accepted chat turn consumes one credit.
 - The Vercel deployment proxies `/api/*` to the backend through
   `apps/web/vercel.json`. This keeps auth cookies first-party on mobile browsers.
 - These stores are intentionally gitignored and should be backed up or destroyed

@@ -155,6 +155,7 @@ app.add_middleware(
 _CSRF_EXEMPT_PATHS = {
     "/auth/signup", "/auth/login", "/auth/demo", "/auth/verification/request",
     "/auth/verification/confirm", "/auth/password/forgot", "/auth/password/reset", reminders.OFF_PATH,
+    "/auth/invite/look", "/auth/invite/accept",
 }
 
 app.add_middleware(CalendarTimezoneMiddleware)

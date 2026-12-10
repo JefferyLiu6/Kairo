@@ -139,6 +139,10 @@ export function PrivacyPage() {
         You are sent an email whenever either happens to your account.</li>
       <li><strong>Pause sign-ups, the demo, chat or reminder emails</strong> for everyone, for example
         during a fault.</li>
+      <li><strong>Invite someone by email address</strong> to try Kairo, and mark an account as a beta
+        tester, which gives it more messages a day. If you were invited, Kairo kept your email
+        address with the invitation until you accepted it, or for 7 days if you did not, and your
+        account records that it is a beta tester.</li>
     </ul>
 
     <h2>How it is protected</h2>
