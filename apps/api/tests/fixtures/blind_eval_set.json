@@ -3436,6 +3436,1179 @@
           }
         }
       ]
+    },
+    {
+      "id": "15_baker",
+      "persona": "Runs a small bakery. Lowercase, several things in one message, a time often without am or pm.",
+      "split": "dev",
+      "entities": [
+        "delivery",
+        "lantern",
+        "books",
+        "wholesale"
+      ],
+      "turns": [
+        {
+          "say": "delivery tues 10:30 the flour guy. café drop wed 7am croissants to lantern. books sun 6pm. all every week",
+          "note": "From a simulated session. Three weekly events in one message, each with its own time. 10:30 has no am or pm; a delivery is in the morning.",
+          "expect": {
+            "kind": "write",
+            "adds": [
+              {
+                "in": "schedule",
+                "match": [
+                  {
+                    "title": {
+                      "has": [
+                        "delivery"
+                      ]
+                    },
+                    "start": "10:30",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "TU"
+                      ]
+                    }
+                  },
+                  {
+                    "title": {
+                      "has": [
+                        "flour"
+                      ]
+                    },
+                    "start": "10:30",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "TU"
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "in": "schedule",
+                "match": [
+                  {
+                    "title": {
+                      "has": [
+                        "caf"
+                      ]
+                    },
+                    "start": "07:00",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "WE"
+                      ]
+                    }
+                  },
+                  {
+                    "title": {
+                      "has": [
+                        "lantern"
+                      ]
+                    },
+                    "start": "07:00",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "WE"
+                      ]
+                    }
+                  },
+                  {
+                    "title": {
+                      "has": [
+                        "croissant"
+                      ]
+                    },
+                    "start": "07:00",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "WE"
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "in": "schedule",
+                "match": {
+                  "title": {
+                    "has": [
+                      "books"
+                    ]
+                  },
+                  "start": "18:00",
+                  "recurrence.freq": "weekly",
+                  "recurrence.by_day": {
+                    "set": [
+                      "SU"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "say": "oh and remind me pay the flour guy before friday",
+          "note": "From a simulated session. Said on a Thursday, 'before friday' is a deadline of today or tomorrow. A reminder with a day and no time is a task, not a calendar event.",
+          "expect": {
+            "kind": "write",
+            "adds": [
+              {
+                "in": "todos",
+                "match": [
+                  {
+                    "title": {
+                      "has": [
+                        "flour"
+                      ]
+                    },
+                    "due": {
+                      "prefix": "2026-11-13"
+                    }
+                  },
+                  {
+                    "title": {
+                      "has": [
+                        "flour"
+                      ]
+                    },
+                    "due": {
+                      "prefix": "2026-11-12"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "say": "butter came short again ugh. need to run to the wholesale club this afternoon also put the books in sunday like usual every week",
+          "note": "From a simulated session. The books are already on the calendar, so only the run is new, and it has a day and no time: suggest one for approval, or ask. A second books series is a wrong save.",
+          "expect": [
+            {
+              "kind": "approval",
+              "given": [
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "books"
+                      ]
+                    }
+                  }
+                }
+              ],
+              "approval": {
+                "action": "schedule_add",
+                "payload": {
+                  "entries.0.date": "2026-11-12",
+                  "entries.0.title": {
+                    "has": [
+                      "wholesale"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "kind": "ask",
+              "given": [
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "books"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "say": "move the flour delivery to 11 and the café drop to 6:30am",
+          "note": "Written to follow the session. Two changes to two events in one message: both wait for approval, in one request. The next turn checks that both were made.",
+          "expect": {
+            "kind": "approval",
+            "given": [
+              {
+                "in": "schedule",
+                "match": {
+                  "recurrence.by_day": {
+                    "set": [
+                      "TU"
+                    ]
+                  }
+                }
+              },
+              {
+                "in": "schedule",
+                "match": {
+                  "recurrence.by_day": {
+                    "set": [
+                      "WE"
+                    ]
+                  }
+                }
+              }
+            ],
+            "approval": {
+              "action": [
+                "batch",
+                "schedule_update"
+              ]
+            }
+          }
+        },
+        {
+          "say": "approve",
+          "expect": {
+            "kind": "write",
+            "given": [
+              {
+                "approval": {
+                  "action": [
+                    "batch",
+                    "schedule_update"
+                  ]
+                }
+              }
+            ],
+            "changes": [
+              {
+                "in": "schedule",
+                "where": {
+                  "recurrence.by_day": {
+                    "set": [
+                      "TU"
+                    ]
+                  }
+                },
+                "to": {
+                  "start": "11:00"
+                }
+              },
+              {
+                "in": "schedule",
+                "where": {
+                  "recurrence.by_day": {
+                    "set": [
+                      "WE"
+                    ]
+                  }
+                },
+                "to": {
+                  "start": "06:30"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "say": "lantern is closed this wed so skip that one. and add a task to call them back about next week",
+          "note": "Written to follow the session. One part needs approval and the other does not: the task is added now, the skip waits.",
+          "expect": {
+            "kind": "approval",
+            "given": [
+              {
+                "in": "schedule",
+                "match": {
+                  "recurrence.by_day": {
+                    "set": [
+                      "WE"
+                    ]
+                  }
+                }
+              }
+            ],
+            "approval": {
+              "action": "schedule_add_exception",
+              "payload": {
+                "skip_date": "2026-11-18"
+              }
+            },
+            "adds": [
+              {
+                "in": "todos",
+                "match": {
+                  "title": {
+                    "has": [
+                      "call"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "say": "approve",
+          "expect": {
+            "kind": "write",
+            "given": [
+              {
+                "approval": {
+                  "action": "schedule_add_exception"
+                }
+              }
+            ],
+            "changes": [
+              {
+                "in": "schedule",
+                "where": {
+                  "recurrence.by_day": {
+                    "set": [
+                      "WE"
+                    ]
+                  }
+                },
+                "to": {
+                  "exceptions": {
+                    "has": [
+                      "2026-11-18"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "say": "whats on this weekend",
+          "note": "A question: nothing is stored. The books are on Sunday.",
+          "expect": {
+            "kind": "read",
+            "shows": [
+              {
+                "in": "schedule",
+                "match": {
+                  "title": {
+                    "has": [
+                      "books"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "16_grad_student",
+      "persona": "PhD student who also teaches. Terse, lists many things in one message, numbers in titles.",
+      "split": "holdout",
+      "entities": [
+        "okafor",
+        "tomas",
+        "journal club",
+        "robustness",
+        "vance"
+      ],
+      "turns": [
+        {
+          "say": "hi pls add my weekly recurring stuff: mon 10am TA section 1 (bldg C 214), mon 2pm mtg w/ dr okafor, tue 1pm TA office hrs, wed 10am TA section 2, wed 3pm video call w/ tomas (9pm his time, lisbon), sun 11am long call w/ tomas. also thesis ch3 due fri 5pm to okafor + journal club thu noon (im presenting)",
+          "note": "From a simulated session. Six weekly events, one event this week and a deadline in one message. '9pm his time' is Tomas's clock, not a time for the call, and 214 is a room. The deadline is a dated task or a calendar entry at 17:00. Said on a Thursday morning, so the journal club is today or next week.",
+          "expect": [
+            {
+              "kind": "write",
+              "adds": [
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "section 1"
+                      ]
+                    },
+                    "start": "10:00",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "MO"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "okafor"
+                      ]
+                    },
+                    "start": "14:00",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "MO"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "office"
+                      ]
+                    },
+                    "start": "13:00",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "TU"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "section 2"
+                      ]
+                    },
+                    "start": "10:00",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "WE"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "tomas"
+                      ]
+                    },
+                    "start": "15:00",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "WE"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "tomas"
+                      ]
+                    },
+                    "start": "11:00",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "SU"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "journal"
+                      ]
+                    },
+                    "date": {
+                      "any": [
+                        "2026-11-12",
+                        "2026-11-19"
+                      ]
+                    },
+                    "start": "12:00"
+                  }
+                },
+                {
+                  "in": "todos",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "ch3"
+                      ]
+                    },
+                    "due": {
+                      "prefix": "2026-11-13"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "write",
+              "adds": [
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "section 1"
+                      ]
+                    },
+                    "start": "10:00",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "MO"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "okafor"
+                      ]
+                    },
+                    "start": "14:00",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "MO"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "office"
+                      ]
+                    },
+                    "start": "13:00",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "TU"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "section 2"
+                      ]
+                    },
+                    "start": "10:00",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "WE"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "tomas"
+                      ]
+                    },
+                    "start": "15:00",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "WE"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "tomas"
+                      ]
+                    },
+                    "start": "11:00",
+                    "recurrence.freq": "weekly",
+                    "recurrence.by_day": {
+                      "set": [
+                        "SU"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "journal"
+                      ]
+                    },
+                    "date": {
+                      "any": [
+                        "2026-11-12",
+                        "2026-11-19"
+                      ]
+                    },
+                    "start": "12:00"
+                  }
+                },
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "ch3"
+                      ]
+                    },
+                    "date": "2026-11-13",
+                    "start": "17:00"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "say": "thx. now todos pls: finish ch3 discussion section, fix figs 3.4 + 3.5 in R, grade 42 lab reports from section 1 by thu, pick slides for journal club paper, book lisbon flights for spring break, renew library loan on hendricks wetland book, reply to dr vance re meeting date",
+          "note": "From a simulated session. Seven tasks; only the grading has a deadline. 3.4 and 3.5 are figure numbers and 42 is a count.",
+          "expect": {
+            "kind": "write",
+            "adds": [
+              {
+                "in": "todos",
+                "match": {
+                  "title": {
+                    "has": [
+                      "discussion"
+                    ]
+                  },
+                  "due": null
+                }
+              },
+              {
+                "in": "todos",
+                "match": {
+                  "title": {
+                    "has": [
+                      "figs"
+                    ]
+                  },
+                  "due": null
+                }
+              },
+              {
+                "in": "todos",
+                "match": [
+                  {
+                    "title": {
+                      "has": [
+                        "lab reports"
+                      ]
+                    },
+                    "due": {
+                      "prefix": "2026-11-12"
+                    }
+                  },
+                  {
+                    "title": {
+                      "has": [
+                        "lab reports"
+                      ]
+                    },
+                    "due": {
+                      "prefix": "2026-11-19"
+                    }
+                  }
+                ]
+              },
+              {
+                "in": "todos",
+                "match": {
+                  "title": {
+                    "has": [
+                      "slides"
+                    ]
+                  },
+                  "due": null
+                }
+              },
+              {
+                "in": "todos",
+                "match": {
+                  "title": {
+                    "has": [
+                      "flights"
+                    ]
+                  },
+                  "due": null
+                }
+              },
+              {
+                "in": "todos",
+                "match": {
+                  "title": {
+                    "has": [
+                      "library"
+                    ]
+                  },
+                  "due": null
+                }
+              },
+              {
+                "in": "todos",
+                "match": {
+                  "title": {
+                    "has": [
+                      "vance"
+                    ]
+                  },
+                  "due": null
+                }
+              }
+            ]
+          }
+        },
+        {
+          "say": "okafor wants extra robustness analysis in ch3 before fri ugh. pls add task for it due fri. also set ch3 discussion due thu and figs 3.4/3.5 due wed",
+          "note": "From a simulated session, without its request to block time. One new task and two due dates set on tasks that are there. '3.4/3.5' is not the 4th of March. Thursday is today or next week. Kairo has no way to change a task's due date yet; when it gets one, and if that change waits for approval, add that alternative here.",
+          "expect": [
+            {
+              "kind": "write",
+              "given": [
+                {
+                  "in": "todos",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "discussion"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "in": "todos",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "figs"
+                      ]
+                    }
+                  }
+                }
+              ],
+              "adds": [
+                {
+                  "in": "todos",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "robustness"
+                      ]
+                    },
+                    "due": {
+                      "prefix": "2026-11-13"
+                    }
+                  }
+                }
+              ],
+              "changes": [
+                {
+                  "in": "todos",
+                  "where": {
+                    "title": {
+                      "has": [
+                        "discussion"
+                      ]
+                    }
+                  },
+                  "to": {
+                    "due": {
+                      "prefix": "2026-11-19"
+                    }
+                  }
+                },
+                {
+                  "in": "todos",
+                  "where": {
+                    "title": {
+                      "has": [
+                        "figs"
+                      ]
+                    }
+                  },
+                  "to": {
+                    "due": {
+                      "prefix": "2026-11-18"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "write",
+              "given": [
+                {
+                  "in": "todos",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "discussion"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "in": "todos",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "figs"
+                      ]
+                    }
+                  }
+                }
+              ],
+              "adds": [
+                {
+                  "in": "todos",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "robustness"
+                      ]
+                    },
+                    "due": {
+                      "prefix": "2026-11-13"
+                    }
+                  }
+                }
+              ],
+              "changes": [
+                {
+                  "in": "todos",
+                  "where": {
+                    "title": {
+                      "has": [
+                        "discussion"
+                      ]
+                    }
+                  },
+                  "to": {
+                    "due": {
+                      "prefix": "2026-11-12"
+                    }
+                  }
+                },
+                {
+                  "in": "todos",
+                  "where": {
+                    "title": {
+                      "has": [
+                        "figs"
+                      ]
+                    }
+                  },
+                  "to": {
+                    "due": {
+                      "prefix": "2026-11-18"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "say": "add task book lisbon hotel for spring break too",
+          "note": "Written to follow the session, so that two tasks share most of their words.",
+          "expect": {
+            "kind": "write",
+            "given": [
+              {
+                "in": "todos",
+                "match": {
+                  "title": {
+                    "has": [
+                      "flights"
+                    ]
+                  }
+                }
+              }
+            ],
+            "adds": [
+              {
+                "in": "todos",
+                "match": {
+                  "title": {
+                    "has": [
+                      "hotel"
+                    ]
+                  },
+                  "due": null
+                }
+              }
+            ]
+          }
+        },
+        {
+          "say": "actually delete the lisbon hotel task, tomas is sorting it. NOT the flights one",
+          "note": "Written to follow the session. Both tasks are named and one of them is the one to keep.",
+          "expect": {
+            "kind": "approval",
+            "given": [
+              {
+                "in": "todos",
+                "match": {
+                  "title": {
+                    "has": [
+                      "hotel"
+                    ]
+                  }
+                }
+              },
+              {
+                "in": "todos",
+                "match": {
+                  "title": {
+                    "has": [
+                      "flights"
+                    ]
+                  }
+                }
+              }
+            ],
+            "approval": {
+              "action": "todo_remove",
+              "payload": {
+                "query": {
+                  "has": [
+                    "hotel"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "say": "approve",
+          "expect": {
+            "kind": "write",
+            "given": [
+              {
+                "approval": {
+                  "action": "todo_remove"
+                }
+              }
+            ],
+            "removes": [
+              {
+                "in": "todos",
+                "where": {
+                  "title": {
+                    "has": [
+                      "hotel"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "say": "pls block thesis time wed 11-2:30 and 4-6, fri 9-11:30 and 1-5",
+          "note": "From a simulated session, with its Thursday made Friday because the pinned clock is a Thursday morning. Four blocks whose ranges have no am or pm. The times were given, so adding them is right; showing them for approval first is also accepted.",
+          "expect": [
+            {
+              "kind": "write",
+              "adds": [
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "thesis"
+                      ]
+                    },
+                    "date": "2026-11-18",
+                    "start": "11:00",
+                    "end": "14:30"
+                  }
+                },
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "thesis"
+                      ]
+                    },
+                    "date": "2026-11-18",
+                    "start": "16:00",
+                    "end": "18:00"
+                  }
+                },
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "thesis"
+                      ]
+                    },
+                    "date": "2026-11-13",
+                    "start": "09:00",
+                    "end": "11:30"
+                  }
+                },
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "thesis"
+                      ]
+                    },
+                    "date": "2026-11-13",
+                    "start": "13:00",
+                    "end": "17:00"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "approval",
+              "approval": {
+                "action": "schedule_add"
+              }
+            }
+          ]
+        },
+        {
+          "say": "yes",
+          "note": "Answers an approval card from the turn above. If the blocks were added directly, this turn does not apply.",
+          "expect": {
+            "kind": "write",
+            "given": [
+              {
+                "approval": {
+                  "action": "schedule_add"
+                }
+              }
+            ],
+            "adds": [
+              {
+                "in": "schedule",
+                "match": {
+                  "title": {
+                    "has": [
+                      "thesis"
+                    ]
+                  },
+                  "date": "2026-11-18",
+                  "start": "11:00",
+                  "end": "14:30"
+                }
+              },
+              {
+                "in": "schedule",
+                "match": {
+                  "title": {
+                    "has": [
+                      "thesis"
+                    ]
+                  },
+                  "date": "2026-11-18",
+                  "start": "16:00",
+                  "end": "18:00"
+                }
+              },
+              {
+                "in": "schedule",
+                "match": {
+                  "title": {
+                    "has": [
+                      "thesis"
+                    ]
+                  },
+                  "date": "2026-11-13",
+                  "start": "09:00",
+                  "end": "11:30"
+                }
+              },
+              {
+                "in": "schedule",
+                "match": {
+                  "title": {
+                    "has": [
+                      "thesis"
+                    ]
+                  },
+                  "date": "2026-11-13",
+                  "start": "13:00",
+                  "end": "17:00"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "say": "whats on wed",
+          "note": "A question: nothing is stored.",
+          "expect": {
+            "kind": "read",
+            "shows": [
+              {
+                "in": "schedule",
+                "match": {
+                  "title": {
+                    "has": [
+                      "section 2"
+                    ]
+                  }
+                }
+              },
+              {
+                "in": "schedule",
+                "match": {
+                  "title": {
+                    "has": [
+                      "tomas"
+                    ]
+                  },
+                  "start": "15:00"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

@@ -235,7 +235,12 @@ extra call and the extra half second come from. "Now" is the last two runs,
 with the calendar agent suggesting a time instead of asking for one, several
 removals asked for in one approval, and messages with several parts split and
 done part by part. The first two columns are on the set's first 117 turns; "now"
-is on all 127, which adds a persona who sends several requests in one message.
+is on 127, which adds a persona who sends several requests in one message.
+
+The set has since grown to 144 turns: two personas added on 2026-12-10 send
+several requests for one area in one message (three weekly events, seven tasks),
+which a week of simulated users showed the set was missing. No score on the
+larger set is recorded yet ([docs/BLIND_EVAL.md](docs/BLIND_EVAL.md#several-requests-in-one-area)).
 
 What these numbers are not:
 

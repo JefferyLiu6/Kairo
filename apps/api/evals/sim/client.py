@@ -21,6 +21,8 @@ import httpx
 from evals.sim.models import Card, View
 
 # The card the web app draws from a reply (apps/web/src/approval.ts).
+VIEW_DAYS = 7     # how far ahead a simulated user sees the calendar, as the web app's week view does
+
 _CARD = re.compile(r"(?:^|\s)Approval required \[([a-f0-9]+)\]:\s*(.+?)\s*\n[ \t]*Risk:\s*(\w+)\.", re.I | re.S)
 
 
@@ -111,9 +113,12 @@ class KairoClient:
         return reply
 
     def view(self) -> View:
-        """The calendar's next two days, open tasks and pending approvals."""
+        """The calendar's next seven days, open tasks and pending approvals.
+
+        A week, because the web app's calendar shows one: with two days a user who had asked for
+        something on Friday could not see it on Monday, and wrote it down as not done."""
         try:
-            upcoming = self._get("/personal-manager/upcoming", days=2).get("events", [])
+            upcoming = self._get("/personal-manager/upcoming", days=VIEW_DAYS).get("events", [])
             tasks = self._get("/personal-manager/tasks").get("tasks", [])
             approvals = self._get("/personal-manager/approvals").get("approvals", [])
         except httpx.HTTPError as exc:

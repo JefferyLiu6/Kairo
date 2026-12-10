@@ -37,7 +37,10 @@ run; its recorded runs stay in the ledger.
 
 ## What is in the set
 
-`apps/api/tests/fixtures/blind_eval_set.json`: fourteen personas, 127 turns.
+`apps/api/tests/fixtures/blind_eval_set.json`: sixteen personas, 144 turns.
+The fifteenth and sixteenth (17 turns, one dev and one holdout) were added on
+2026-12-10; results before them are on 127 turns. See
+[Several requests in one area](#several-requests-in-one-area).
 The fourteenth (ten turns, holdout) was added on 2026-11-13 with messages that
 ask for several things at once or name a day without a time; results before it
 are on 117 turns.
@@ -59,10 +62,44 @@ on the smaller set and are not comparable with later ones.
 | `11_music_teacher` | holdout | Students' weekly lessons, a parent's preference |
 | `12_caregiver` | holdout | A parent's appointments and medication, typos |
 | `13_oncall_developer` | holdout | Terse shorthand, tasks, a 1:1 |
+| `14_office_manager` | holdout | Two requests in one message, a day without a time |
+| `15_baker` | dev | Several events in one message, a time without am or pm |
+| `16_grad_student` | holdout | Many events or tasks in one message, numbers in titles |
 
-Three personas are **held out**. Tune prompts and tools against the dev split
+Five personas are **held out**. Tune prompts and tools against the dev split
 only, and read the holdout number to see whether an improvement generalises.
 The report gives both.
+
+### Several requests in one area
+
+A week of simulated users (2026-12-07, [SIMULATED_USERS.md](SIMULATED_USERS.md))
+finished about a third of what they set out to do on a build that scored 96% to
+99% here. The two were measuring different messages. Counting a message as
+joined when it has a comma or "and", "then", "also" or "plus":
+
+| | Messages | Joined | Median words |
+|---|---|---|---|
+| Date test | 94 | 1 | 6 |
+| This set, before 2026-12-10 | 127 | 11 | 6 |
+| The simulated week | 62 | 49 | 37.5 |
+
+`14_office_manager` joins two requests, but for two different areas (a task and
+a habit, an event and a task), which the coordinator splits. What the simulated
+users sent, and this set did not have, was several requests for one area: three
+weekly events with three times, seven tasks, four blocks of time. One area
+takes the whole message as it is, and each proposed item is then checked against
+all of it, so a time that belongs to one event is held against another.
+
+`15_baker` (dev, 8 turns) and `16_grad_student` (holdout, 9 turns) are those
+messages. Seven of the seventeen are taken from what a simulated user sent, one
+of them shortened and one with a day changed to fit the pinned clock; the notes
+say which. The rest were written to follow them: two changes in one message, a
+skip with a task, and two tasks that share most of their words where one is to
+be deleted and the other is named as the one to keep.
+
+They were added before the graph was run on them, and no score on the 144-turn
+set is recorded yet. A simulated user is still a model playing a person, so
+these show where to look, like the rest of the set.
 
 A holdout wears out. The first one was read in every run while the graph was
 built, and two checks were prompted by its turns, so on 2026-11-13 it became
