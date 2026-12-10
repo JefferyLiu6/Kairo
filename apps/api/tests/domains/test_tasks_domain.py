@@ -163,6 +163,23 @@ def test_removing_tasks_names_each_in_the_summary_the_user_approves(tmp_path):
     assert all(a.requires_approval for a in actions)
 
 
+def test_the_card_for_removing_a_task_says_when_it_is_due(tmp_path):
+    """Two tasks can share a title, and a title alone does not say which one the user is approving."""
+    save_todos(TodoData(items=[
+        TodoItem(id="t1", title="email comets parents", due="2026-11-12T17:00"),
+        TodoItem(id="t2", title="email comets parents"),
+        TodoItem(id="t3", title="book dentist", due="2026-11-13"),
+        TodoItem(id="t4", title="buy cat food"),
+    ]), USER, str(tmp_path))
+    tool, args, context = call("remove_todos", tmp_path, task_ids=["t1", "t2", "t3", "t4"])
+    assert [a.summary for a in tool.propose(args, context)] == [
+        "Remove todo: email comets parents — due Thu 12 Nov, 5 PM",
+        "Remove todo: email comets parents — no due date",     # said, because another task has this title
+        "Remove todo: book dentist — due Fri 13 Nov",
+        "Remove todo: buy cat food",
+    ]
+
+
 def test_an_id_that_is_not_an_open_task_is_sent_back_and_may_belong_elsewhere(tmp_path):
     seed(tmp_path, "buy cat food", "old thing", done=("old thing",))
     for name, args in (("complete_todo", {"task_id": "nope"}), ("complete_todo", {"task_id": "t2"}),

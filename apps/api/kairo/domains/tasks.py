@@ -137,9 +137,17 @@ def _propose_complete(args: CompleteTodo, ctx: ToolContext) -> Proposal:
 
 
 def _propose_remove(args: RemoveTodos, ctx: ToolContext) -> Proposal:
-    titles = _open(ctx)
-    return [action_from_command("todo_remove", TodoRemoveCommand(id=task_id, query=titles[task_id]),
-                                risk_level="medium", requires_approval=True, summary=f"Remove todo: {titles[task_id]}")
+    tasks = {item.id: item.model_dump(mode="json") for item in load_todos(ctx.user_id, ctx.data_dir).items if not item.done}
+    titles = [task["title"].strip().casefold() for task in tasks.values()]
+
+    # Removing cannot be undone, so the user is shown which task it is: its due date if it has one,
+    # and "no due date" when another open task has the same title and the date is what tells them apart.
+    def named(task: dict) -> str:
+        shared = titles.count(task["title"].strip().casefold()) > 1
+        return task["title"] + (f" — {due_phrase(task)}" if task.get("due") or shared else "")
+    return [action_from_command("todo_remove", TodoRemoveCommand(id=task_id, query=tasks[task_id]["title"]),
+                                risk_level="medium", requires_approval=True,
+                                summary=f"Remove todo: {named(tasks[task_id])}")
             for task_id in dict.fromkeys(args.task_ids)]            # a task named twice is removed once
 
 
