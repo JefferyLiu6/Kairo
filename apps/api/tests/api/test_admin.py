@@ -343,7 +343,7 @@ def test_an_invitation_is_emailed_and_makes_a_verified_beta_tester_who_is_signed
         joined = accept(visitor, token_of(made["link"]))
         assert joined.status_code == 200, joined.text
         me = visitor.get("/auth/me").json()                         # signed in, with no verification email in between
-        assert (me["email"], me["display_name"], me["is_beta"], me["credits_remaining"]) == (NEW, "Newcomer", True, 100)
+        assert (me["email"], me["display_name"], me["is_beta"], me["credits_remaining"]) == (NEW, "Newcomer", True, 60)
         assert not [mail for mail in client.mail if mail[0] == NEW and mail[1].startswith("Verify")]
 
         visitor.post("/auth/logout", headers={"X-CSRF-Token": visitor.get("/auth/csrf").json()["csrf_token"]})
@@ -405,13 +405,13 @@ def test_inviting_an_address_that_has_an_account_makes_it_a_beta_tester(client):
     person = account(client, PERSON)
     admin(client)
     made = invited(client, PERSON)
-    assert made["status"] == "made_beta" and made["account"]["is_beta"] is True and made["account"]["credits_remaining"] == 100
+    assert made["status"] == "made_beta" and made["account"]["is_beta"] is True and made["account"]["credits_remaining"] == 60
     assert client.get("/ops/invites").json()["invites"] == [] and not [m for m in client.mail if "invited" in m[1]]
 
     back = post(client, f"/ops/accounts/{person.id}/standard").json()["account"]
     assert (back["is_beta"], back["credits_remaining"]) == (False, 25)
     again = post(client, f"/ops/accounts/{person.id}/beta").json()["account"]
-    assert (again["is_beta"], again["credits_remaining"]) == (True, 100)
+    assert (again["is_beta"], again["credits_remaining"]) == (True, 60)
     assert post(client, "/ops/accounts/nobody/beta").status_code == 404
 
 
@@ -445,7 +445,7 @@ def test_a_beta_tester_gets_the_larger_allowance_each_day_and_the_settings_chang
     person = account(client, PERSON)
     assert consume_user_credit(client.data_dir, person.id) == 24
     set_beta(client.data_dir, person.id, True)
-    assert consume_user_credit(client.data_dir, person.id) == 99
+    assert consume_user_credit(client.data_dir, person.id) == 59
 
     monkeypatch.setenv("BETA_DAILY_CREDITS", "40")
     monkeypatch.setenv("USER_DAILY_CREDITS", "5")

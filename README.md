@@ -382,7 +382,7 @@ in the same guide.
 Security details are in [`SECURITY.md`](SECURITY.md). In short:
 
 - users authenticate with email/password and HTTP-only cookie sessions
-- registered users get 25 credits a day (`USER_DAILY_CREDITS`) and invited beta testers 100 (`BETA_DAILY_CREDITS`); demo users get 12, once
+- registered users get 25 credits a day (`USER_DAILY_CREDITS`) and invited beta testers 60 (`BETA_DAILY_CREDITS`); demo users get 12, once
 - user data is scoped by `user_id`; conversation state is scoped by `thread_id`
 - a user can download everything stored for their account, or delete the account with all of it
 - state-changing cookie-auth routes require CSRF protection

@@ -174,7 +174,7 @@ Kairo uses a simple account-level credit system to control public-demo cost.
 
 - A registered account has `USER_DAILY_CREDITS` credits a day (default 25). A
   beta tester, an account an admin invited or marked as one, has
-  `BETA_DAILY_CREDITS` (default 100).
+  `BETA_DAILY_CREDITS` (default 60).
   They are refilled the first time the account is seen on a new UTC day; unused
   credits do not carry over.
 - Demo users start with 12 credits, which are not refilled.

@@ -153,7 +153,7 @@ def _hash_token(raw: str) -> str:
 
 DEMO_INITIAL_CREDITS = 12
 DEFAULT_USER_DAILY_CREDITS = 25
-DEFAULT_BETA_DAILY_CREDITS = 100
+DEFAULT_BETA_DAILY_CREDITS = 60
 
 
 def _daily(setting: str, default: int) -> int:

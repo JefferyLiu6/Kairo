@@ -107,7 +107,7 @@ off: the page showing it as Off is the only sign.
 link and shows you the same link, in case you would rather send it yourself or
 account email is not set up. Opening it, the person chooses a name and a password
 and is signed in: the account has the address you typed, already verified, and is
-a beta tester, with `BETA_DAILY_CREDITS` messages a day (default 100) where an
+a beta tester, with `BETA_DAILY_CREDITS` messages a day (default 60) where an
 ordinary account has `USER_DAILY_CREDITS` (default 25). A link works once and
 expires after 7 days; the page lists the ones still open, and *Withdraw* kills
 one. Inviting the same address again replaces its link. An address that already
@@ -249,7 +249,7 @@ stored and sent.
 | `REMINDER_DAILY_LIMIT_TOTAL` | Reminder emails the whole service sends in 24 hours | 200 |
 | `FEEDBACK_RATE_LIMIT_HOURLY` | Replies one user may report as wrong in an hour | 20 |
 | `USER_DAILY_CREDITS` | Messages an ordinary account may send each UTC day | 25 |
-| `BETA_DAILY_CREDITS` | Messages a beta tester may send each UTC day | 100 |
+| `BETA_DAILY_CREDITS` | Messages a beta tester may send each UTC day | 60 |
 | `MODEL_PRICES` | `{"model": [input, output]}` in US dollars per million tokens | none, so no cost is shown |
 | `SENTRY_DSN` | Where errors are sent | unset, so nothing is sent |
 | `SENTRY_ENVIRONMENT` | The name errors are filed under | `production` |
