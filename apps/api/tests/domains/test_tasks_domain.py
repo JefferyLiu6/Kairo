@@ -31,8 +31,8 @@ def seed(tmp_path, *titles, done=()):
                                for i, title in enumerate(titles, 1)]), USER, str(tmp_path))
 
 
-def item(title, due_date=None, due_time=None):
-    return {"title": title, "due_date": due_date, "due_time": due_time}
+def item(title, due_date=None, due_time=None, said=""):
+    return {"title": title, "due_date": due_date, "due_time": due_time, "said": said}
 
 
 def test_the_coordinator_is_shown_the_open_tasks_so_it_knows_what_is_on_the_list(tmp_path):
@@ -237,3 +237,141 @@ def test_deleting_everything_is_not_held_to_any_title(tmp_path):
     seed(tmp_path, "email advisor", "buy cat food")
     tool, args, context = call("remove_todos", tmp_path, "Delete all my todos", task_ids=["t1", "t2"])
     assert tool.check(args, context) is None
+
+
+# ── Several tasks in one message: each is held to its own words ──────────────
+
+LIST = ("thx. now todos pls: finish ch3 discussion section, fix figs 3.4 + 3.5 in R, grade 42 lab reports from "
+        "section 1 by thu, pick slides for journal club paper")
+
+
+def test_a_figure_number_is_not_read_as_a_date(tmp_path):
+    said = "okafor wants extra robustness analysis in ch3 before fri ugh. pls add task for it due fri. also set figs 3.4/3.5 due wed"
+    tool, args, context = call("add_todos", tmp_path, said, items=[item("extra robustness analysis in ch3", "2026-11-13")])
+    assert tool.check(args, context) is None
+
+
+def test_each_of_several_tasks_is_held_to_the_deadline_its_own_words_give(tmp_path):
+    def listed(grading_due):
+        return [item("finish ch3 discussion section", said="finish ch3 discussion section"),
+                item("fix figs 3.4 + 3.5 in R", said="fix figs 3.4 + 3.5 in R"),
+                item("grade 42 lab reports from section 1", grading_due, said="grade 42 lab reports from section 1 by thu"),
+                item("pick slides for journal club paper", said="pick slides for journal club paper")]
+
+    tool, args, context = call("add_todos", tmp_path, LIST, items=listed("2026-11-19"))
+    assert tool.check(args, context) is None
+    tool, args, context = call("add_todos", tmp_path, LIST, items=listed("2026-11-20"))        # a Friday
+    assert "task 'grade 42 lab reports from section 1': date 2026-11-20 does not match" in tool.check(args, context)
+    tool, args, context = call("add_todos", tmp_path, LIST, items=listed(None))                # its deadline was dropped
+    assert "task 'grade 42 lab reports from section 1'" in tool.check(args, context)
+
+
+def test_a_deadline_the_checks_cannot_read_is_not_refused(tmp_path):
+    """Only a contradiction is refused. "By end of next week" is not a date word these checks read."""
+    said = "book lisbon flights for spring break, and renew my passport by end of next week"
+    items = [item("book lisbon flights for spring break", said="book lisbon flights for spring break"),
+             item("renew my passport", "2026-11-20", said="renew my passport by end of next week")]
+    tool, args, context = call("add_todos", tmp_path, said, items=items)
+    assert tool.check(args, context) is None
+
+
+# ── update_todos ──────────────────────────────────────────────────────────────
+
+def change(task_id, said="", **fields):
+    """One change to a task, as update_todos takes it: what is not named stays as it is."""
+    return {"task_id": task_id, "new_title": None, "new_due_date": None, "new_due_time": None, "remove_due": False,
+            "said": said, **fields}
+
+
+def thesis(tmp_path):
+    save_todos(TodoData(items=[
+        TodoItem(id="t1", title="finish ch3 discussion section"),
+        TodoItem(id="t2", title="fix figs 3.4 + 3.5 in R"),
+        TodoItem(id="t3", title="send slides to okafor", due="2026-11-13T17:00:00"),
+        TodoItem(id="t4", title="renew library loan", due="2026-11-16"),
+    ]), USER, str(tmp_path))
+
+
+def updates(tmp_path, message, *changes):
+    tool, args, context = call("update_todos", tmp_path, message, changes=list(changes))
+    assert tool.check(args, context) is None, tool.check(args, context)
+    return [(a.action_type, a.payload, a.summary, a.requires_approval) for a in tool.propose(args, context)]
+
+
+def test_a_deadline_is_set_on_a_task_that_is_on_the_list_without_asking(tmp_path):
+    thesis(tmp_path)
+    assert updates(tmp_path, "set the figs task due wednesday", change("t2", new_due_date="2026-11-18")) == [
+        ("todo_update", {"id": "t2", "title": None, "due": "2026-11-18", "clear_due": False},
+         "Update todo: fix figs 3.4 + 3.5 in R — due Wed 18 Nov", False)]
+
+
+def test_several_changes_in_one_message_are_each_held_to_their_own_words(tmp_path):
+    thesis(tmp_path)
+    said = "also set ch3 discussion due thu and figs 3.4/3.5 due wed"
+    made = updates(tmp_path, said, change("t1", said="ch3 discussion due thu", new_due_date="2026-11-19"),
+                   change("t2", said="figs 3.4/3.5 due wed", new_due_date="2026-11-18"))
+    assert [(payload["id"], payload["due"]) for _type, payload, _summary, _asks in made] == [
+        ("t1", "2026-11-19"), ("t2", "2026-11-18")]
+
+    tool, args, context = call("update_todos", tmp_path, said, changes=[
+        change("t1", said="ch3 discussion due thu", new_due_date="2026-11-19"),
+        change("t2", said="figs 3.4/3.5 due wed", new_due_date="2026-11-19")])          # the other task's day
+    assert "task 'fix figs 3.4 + 3.5 in R': date 2026-11-19 does not match" in tool.check(args, context)
+
+
+@pytest.mark.parametrize("message, changed, due, summary", [
+    ("push the slides to monday", dict(new_due_date="2026-11-16"), "2026-11-16T17:00:00",        # keeps its time
+     "Update todo: send slides to okafor — due Mon 16 Nov, 5 PM"),
+    ("slides are due at 3pm now", dict(new_due_time="15:00"), "2026-11-13T15:00:00",              # keeps its day
+     "Update todo: send slides to okafor — due Fri 13 Nov, 3 PM"),
+    ("move the slides to tuesday 9am", dict(new_due_date="2026-11-17", new_due_time="09:00"), "2026-11-17T09:00:00",
+     "Update todo: send slides to okafor — due Tue 17 Nov, 9 AM"),
+])
+def test_a_new_day_keeps_the_time_and_a_new_time_keeps_the_day(tmp_path, message, changed, due, summary):
+    thesis(tmp_path)
+    ((_type, payload, said, _asks),) = updates(tmp_path, message, change("t3", **changed))
+    assert (payload["due"], said) == (due, summary)
+
+
+def test_a_deadline_can_be_taken_off_and_a_task_reworded(tmp_path):
+    thesis(tmp_path)
+    assert updates(tmp_path, "take the deadline off the library loan", change("t4", remove_due=True)) == [
+        ("todo_update", {"id": "t4", "title": None, "due": None, "clear_due": True},
+         "Update todo: renew library loan — no due date", False)]
+    ((_type, payload, summary, _asks),) = updates(
+        tmp_path, "rename the library loan task to renew the hendricks wetland book",
+        change("t4", new_title="renew the hendricks wetland book"))
+    assert payload == {"id": "t4", "title": "renew the hendricks wetland book", "due": None, "clear_due": False}
+    assert summary == "Update todo: renew library loan → renew the hendricks wetland book — due Mon 16 Nov"
+
+
+def test_a_change_that_changes_nothing_is_said_not_stored(tmp_path):
+    thesis(tmp_path)
+    tool, args, context = call("update_todos", tmp_path, "library loan is due monday",
+                               changes=[change("t4", new_due_date="2026-11-16")])
+    answer = tool.propose(args, context)
+    assert isinstance(answer, Answer) and answer.text == "That's already how it is: renew library loan."
+
+
+@pytest.mark.parametrize("message, changes, clue", [
+    ("set the figs task due wednesday", [change("nope", new_due_date="2026-11-18")], "no open task has id nope"),
+    ("set the figs task due wednesday", [change("t2")], "nothing to change"),
+    ("set the figs task due wednesday", [change("t2", new_due_date="2026-11-19")], "does not match the message"),
+    ("set the figs task due wednesday", [change("t1", new_due_date="2026-11-18")], "the message does not name"),
+    ("figs were due last monday", [change("t2", new_due_date="2026-11-09")], "past"),
+    ("figs due wednesday at 5pm", [change("t2", new_due_date="2026-11-18")], "17:00"),          # the time was dropped
+    ("figs due at 5pm", [change("t2", new_due_time="17:00")], "give new_due_date with the time"),
+    ("take the deadline off the slides", [change("t3", remove_due=True, new_due_date="2026-11-16")], "not both"),
+    ("figs due wed", [change("t2", new_due_date="2026-11-18"), change("t2", new_due_time="09:00")], "changed twice"),
+])
+def test_a_change_that_cannot_be_right_is_refused_with_the_reason(tmp_path, message, changes, clue):
+    thesis(tmp_path)
+    tool, args, context = call("update_todos", tmp_path, message, changes=changes)
+    assert clue in tool.check(args, context)
+
+
+def test_a_message_that_names_no_task_leaves_the_choice_to_the_conversation(tmp_path):
+    thesis(tmp_path)
+    for message in ("move its deadline to friday", "actually make that due friday", "postpone it to friday"):
+        tool, args, context = call("update_todos", tmp_path, message, changes=[change("t4", new_due_date="2026-11-13")])
+        assert tool.check(args, context) is None, message

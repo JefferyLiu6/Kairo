@@ -100,6 +100,24 @@ def test_an_incomplete_domain_cannot_be_registered(domain, clue):
         Registry().register(domain)
 
 
+def test_a_tool_with_an_optional_field_cannot_be_registered():
+    """A strict function lists every field as required; a provider refuses the whole request otherwise.
+    A field with a default drops out of that list without a word, at any depth."""
+    class Pot(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        size: str
+        note: str = ""
+
+    class Repot(BaseModel):
+        """Propose moving plants to new pots."""
+
+        model_config = ConfigDict(extra="forbid")
+        pots: list[Pot]
+
+    with pytest.raises(ValueError, match="'repot': note has a default"):
+        Registry().register(garden(propose_tool(name="repot", args=Repot)))
+
+
 def test_a_tool_name_must_be_unique_across_domains():
     registry = Registry()
     registry.register(garden(propose_tool()))
@@ -153,7 +171,7 @@ def test_a_proposal_can_carry_notes_and_a_verdict_can_name_where_a_request_belon
 
 
 def test_the_app_catalog_has_tasks_inline_the_calendar_as_an_agent_and_the_assistant_as_the_catch_all():
-    assert {tool.name for tool in DOMAINS.domain("tasks").tools} == {"add_todos", "complete_todo", "remove_todos", "list_todos"}
+    assert {tool.name for tool in DOMAINS.domain("tasks").tools} == {"add_todos", "update_todos", "complete_todo", "remove_todos", "list_todos"}
     assert "schedule" in [domain.name for domain in DOMAINS.agent_domains()]
     assert DOMAINS.fallback().name == "assistant"
     assert DOMAINS.fallback().mode == "agent" and DOMAINS.hand_off_domains()[-1].name == "assistant"

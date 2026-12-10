@@ -10,7 +10,7 @@ from kairo.domains.schedule import FindFreeTime, _read_free_time
 from kairo.storage.control_store import list_approval_requests, pm_db_path
 from kairo.storage.store import RecurrenceRule, ScheduleData, ScheduleEntry, load_schedule, save_schedule
 
-from tests.graph.conftest import THURSDAY, USER, call
+from tests.graph.conftest import THURSDAY, USER, call, update
 
 TO_SCHEDULE = call("hand_off", domain="schedule")
 SATURDAY = "2026-11-14"
@@ -95,7 +95,7 @@ def test_the_morning_after_a_night_shift_is_not_free(chat):
 def test_a_time_the_user_gave_is_never_treated_as_a_suggestion(chat):
     chat.model.extend([TO_SCHEDULE, suggest("dentist", SATURDAY, "15:00"),
                        call("create_events", events=[{"title": "dentist", "date": SATURDAY, "start": "15:00",
-                                                      "end": None, "recurrence": None}])])
+                                                      "end": None, "recurrence": None, "said": ""}])])
 
     reply = chat("dentist saturday at 3pm")
 
@@ -107,7 +107,7 @@ def test_a_part_of_the_day_to_hold_is_not_a_suggestion_but_a_length_in_it_is(cha
     friday = "2026-11-13"
     chat.model.extend([TO_SCHEDULE, suggest("Acme logo work", friday, "09:00"),
                        call("create_events", events=[{"title": "Acme logo work", "date": friday, "start": "09:00",
-                                                      "end": "12:00", "recurrence": None}])])
+                                                      "end": "12:00", "recurrence": None, "said": ""}])])
     reply = chat("block friday morning for the Acme logo work")
     assert "holds the morning" in chat.asked[2]["turns"][-1][1]
     assert reply == "Added to your calendar: Acme logo work — Fri 13 Nov, 9 AM–12 PM." and pending(chat) == []
@@ -133,7 +133,7 @@ def test_a_question_about_free_time_is_answered_from_the_lookup_and_nothing_is_p
 def test_a_time_nobody_gave_cannot_be_stored_through_create_events(chat):
     tomorrow = "2026-11-13"
     made_up = call("create_events", events=[{"title": "pharmacy pickup", "date": tomorrow, "start": "09:00",
-                                             "end": None, "recurrence": None}])
+                                             "end": None, "recurrence": None, "said": ""}])
     chat.model.extend([TO_SCHEDULE, made_up, look(tomorrow), suggest("pharmacy pickup", tomorrow, "10:00")])
 
     reply = chat("pharmacy pickup tmrw")
@@ -157,20 +157,21 @@ def test_asking_for_the_time_on_a_named_day_is_sent_back_once_and_then_allowed(c
 
 def test_a_part_of_a_message_that_is_not_an_event_cannot_ride_along_at_a_made_up_time(chat):
     plants = {"title": "water the plants", "date": "2026-11-16", "start": "09:00", "end": None,
-              "recurrence": {"freq": "weekly", "interval": 1, "by_day": ["MO"]}}
+              "recurrence": {"freq": "weekly", "interval": 1, "by_day": ["MO"]},
+              "said": "water the plants every monday at 9am"}
     note = {"title": "note in my journal that the move went fine", "date": "2026-11-12", "start": "10:00",
-            "end": None, "recurrence": None}
+            "end": None, "recurrence": None, "said": "note in my journal that the move went fine"}
     chat.model.extend([TO_SCHEDULE, call("create_events", events=[plants, note]), call("create_events", events=[plants])])
 
     reply = chat("remind me to water the plants every monday at 9am and note in my journal that the move went fine")
 
-    assert "start 10:00 is not a time the message gives (09:00)" in chat.asked[2]["turns"][-1][1]
+    assert "start 10:00 is not a time the message gives for it" in chat.asked[2]["turns"][-1][1]
     assert [title for title, *_ in calendar(chat)] == ["water the plants"] and "journal" not in reply
 
 
 def test_several_events_are_never_made_up_for_a_message_with_no_times(chat):
     made_up = call("create_events", events=[
-        {"title": "open tasks", "date": "2026-11-13", "start": start, "end": None, "recurrence": None}
+        {"title": "open tasks", "date": "2026-11-13", "start": start, "end": None, "recurrence": None, "said": ""}
         for start in ("09:00", "12:00")])
     blocks = call("block_time", blocks=[{"title": "write the report", "date": "2026-11-13", "start": "09:00", "end": "10:00"},
                                         {"title": "call the bank", "date": "2026-11-13", "start": "10:30", "end": "11:00"}])
@@ -186,10 +187,9 @@ def test_several_events_are_never_made_up_for_a_message_with_no_times(chat):
 
 def test_a_new_event_is_not_written_over_one_the_message_never_mentions(chat):
     night_shifts(chat)
-    over = call("update_event", event_id="lunch001", new_title="discovery call", new_date="2026-11-18",
-                new_start="11:00", new_end=None)
+    over = update("lunch001", new_title="discovery call", new_date="2026-11-18", new_start="11:00")
     new = call("create_events", events=[{"title": "discovery call", "date": "2026-11-18", "start": "11:00",
-                                         "end": None, "recurrence": None}])
+                                         "end": None, "recurrence": None, "said": ""}])
     chat.model.extend([TO_SCHEDULE, over, new])
 
     reply = chat("schedule discovery call next wednesday at 11am")
@@ -198,8 +198,7 @@ def test_a_new_event_is_not_written_over_one_the_message_never_mentions(chat):
     assert reply.startswith("Added to your calendar: discovery call") and pending(chat) == []
     assert ("lunch with Sam", SATURDAY, "12:00", "13:00") in calendar(chat)
 
-    chat.model.extend([TO_SCHEDULE, call("update_event", event_id="lunch001", new_title="lunch with Sam and Jo",
-                                         new_date=None, new_start=None, new_end=None)])
+    chat.model.extend([TO_SCHEDULE, update("lunch001", new_title="lunch with Sam and Jo")])
     assert "rename to lunch with Sam and Jo" in chat("rename the lunch with Sam to lunch with Sam and Jo")
 
 
@@ -274,10 +273,9 @@ def test_what_is_remembered_is_said_again_beside_the_free_times(chat):
 def test_an_update_that_changes_nothing_is_sent_back_before_anyone_is_asked_to_approve_it(chat):
     night_shifts(chat)
     chat.model.extend([TO_SCHEDULE,
-                       call("update_event", event_id="shift001", new_title=None, new_date=None, new_start="19:00",
-                            new_end="07:30"),
+                       update("shift001", new_start="19:00", new_end="07:30"),
                        call("create_events", events=[{"title": "shift", "date": "2026-11-13", "start": "19:00",
-                                                      "end": "07:30", "recurrence": None}])])
+                                                      "end": "07:30", "recurrence": None, "said": ""}])])
 
     reply = chat("add shift tomorrow 7pm to 7:30am")
 

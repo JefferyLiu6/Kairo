@@ -526,6 +526,24 @@ def todo_remove(item_id: str, session_id: str, data_dir: str) -> str:
     return f"OK: removed [{item_id}]"
 
 
+def update_todo(item_id: str, session_id: str, data_dir: str, *, title: Optional[str] = None,
+                due: Optional[str] = None, clear_due: bool = False) -> Optional[TodoItem]:
+    """Change an open or finished task's title or due date, and return it as stored; None if no
+    task has this id. `due` is YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS; `clear_due` takes the due date off."""
+    data = load_todos(session_id, data_dir)
+    item = next((one for one in data.items if one.id == item_id), None)
+    if item is None:
+        return None
+    if title is not None:
+        item.title = title
+    if clear_due:
+        item.due = None
+    elif due is not None:
+        item.due = due
+    save_todos(data, session_id, data_dir)
+    return item
+
+
 def todo_list(session_id: str, data_dir: str) -> str:
     data = load_todos(session_id, data_dir)
     if not data.items:

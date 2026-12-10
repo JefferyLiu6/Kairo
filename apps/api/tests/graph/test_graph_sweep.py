@@ -5,7 +5,7 @@ from kairo.agents.graph import nodes
 from kairo.storage.control_store import list_approval_requests
 from kairo.storage.store import ScheduleData, ScheduleEntry, load_schedule, save_schedule
 
-from tests.graph.conftest import USER, call, item, seed, todos
+from tests.graph.conftest import USER, call, item, seed, todos, update
 
 TO_SCHEDULE = call("hand_off", domain="schedule")
 MESSAGE = "push the team lunch to 12:30 and add a todo to tell everyone"
@@ -18,7 +18,7 @@ def lunch(chat):
 
 
 def move_lunch():
-    return call("update_event", event_id="lunch001", new_title=None, new_date=None, new_start="12:30", new_end=None)
+    return update("lunch001", new_start="12:30")
 
 
 def pending(chat):
@@ -51,6 +51,45 @@ def test_what_the_sweep_names_is_only_believed_if_it_is_the_users_words_and_was_
         chat(MESSAGE)
         chat("reject")
     assert todos(chat) == [] and len(chat.asked) == 12                                     # two model calls a turn, no more
+
+
+ADD_AND_CHANGE = ("okafor wants extra robustness analysis in ch3 before fri ugh. pls add task for it due fri. "
+                  "also set ch3 discussion due thu and figs 3.4/3.5 due wed")
+
+
+def change(task_id, said, **fields):
+    return {"task_id": task_id, "new_title": None, "new_due_date": None, "new_due_time": None, "remove_due": False,
+            "said": said, **fields}
+
+
+def test_a_change_left_out_after_an_add_in_the_same_area_is_found_although_both_say_task_and_due(chat):
+    """One area, two tools: the coordinator adds, and what it left is a request of its own even
+    though it shares words with what was added. The call says which words it used, and these are not them."""
+    seed(chat, "finish ch3 discussion section", "fix figs 3.4 + 3.5 in R")
+    chat.leftover = lambda shown: "set ch3 discussion due thu and figs 3.4/3.5 due wed"
+    chat.model.extend([
+        call("add_todos", items=[item("extra robustness analysis in ch3", "2026-11-13", said="pls add task for it due fri")]),
+        call("update_todos", changes=[change("t1", "ch3 discussion due thu", new_due_date="2026-11-19"),
+                                      change("t2", "figs 3.4/3.5 due wed", new_due_date="2026-11-18")])])
+
+    reply = chat(ADD_AND_CHANGE)
+
+    assert reply.splitlines() == ["Added task: extra robustness analysis in ch3 — due Fri 13 Nov.",
+                                  "Updated task: finish ch3 discussion section — due Thu 19 Nov.",
+                                  "Updated task: fix figs 3.4 + 3.5 in R — due Wed 18 Nov."]
+    assert todos(chat) == [("finish ch3 discussion section", "2026-11-19", False),
+                           ("fix figs 3.4 + 3.5 in R", "2026-11-18", False),
+                           ("extra robustness analysis in ch3", "2026-11-13", False)]
+
+
+def test_a_part_the_call_already_used_is_not_done_twice(chat):
+    for named in ("add task for it due fri",                    # within the words the call says it used
+                  "pls add task for it due fri. also"):          # or around them
+        chat.leftover = lambda shown, named=named: named
+        chat.model.append(call("add_todos", items=[
+            item("extra robustness analysis in ch3", "2026-11-13", said="pls add task for it due fri")]))
+        chat(ADD_AND_CHANGE)
+    assert len(chat.asked) == 2 and len(todos(chat)) == 1      # one model call a turn; the second add was a repeat
 
 
 def test_only_a_message_that_joins_things_is_swept_and_only_once(chat):

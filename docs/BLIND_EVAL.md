@@ -152,6 +152,107 @@ What they did not find: the eight items in one message, the seven tasks, and
 deleting the hotel task while keeping the flights one were right in all four
 runs. The holdout persona misses one turn; the damage is in the dev persona.
 
+**Each item against its own words.** `create_events` and `add_todos` now take,
+for each item, the part of the message it came from (`said`). The part is
+believed only if every word of it is the user's, it is not the whole message,
+and no other item claims the same words (`own_parts` in
+`kairo/domains/checks.py`); otherwise the item is checked against the whole
+message as before. An event's start is refused only if its own words could not
+mean it, read generously (`clocks_the_wording_could_mean`: "10:30" may be 10:30
+or 22:30), and a slash between decimals is no longer a date. Two recorded runs,
+2026-12-10, `gpt-6-luna`, same set:
+
+| 144 turns | Baseline | | After | |
+|---|---|---|---|---|
+| Right, of scoreable turns | 93.8% | 93.7% | 95.4% | 93.8% |
+| Dev | 91.3% | 91.1% | 95.1% | 93.9% |
+| Holdout | 97.9% | 97.9% | 95.7% | 93.6% |
+| Wrong save | 2 | 2 | 0 | 1 |
+| Miss | 6 | 6 | 6 | 7 |
+| Blocked | 4 | 5 | 3 | 3 |
+| `15_baker`, right of 8 | 2 | 1 | 6 | 6 |
+| Bar | pass | pass | pass | pass |
+
+- **`15_baker`, turn 1** is right in both runs: the three weekly events are
+  stored, the delivery at 10:30. The turns that depended on it are right too.
+- **`15_baker`, turns 4 and 5** still fail in both: "move the flour delivery to
+  11 and the café drop to 6:30am" is refused with "start 11:00 doesn't match the
+  message, which says 06:30". It is the same fault in the check for changing an
+  event, which this step did not touch; the next one does.
+- **`16_grad_student`, turn 3** still fails in both, for another reason. "4/3"
+  is no longer read out of "3.4/3.5". With no tool that sets a task's due date,
+  the model added the tasks again and gave the figures last Wednesday's date,
+  which the past-date check refused.
+- **The holdout is two turns lower.** One is `12_caregiver` turn 2 ("pharmacy
+  pickup tmrw"), which was also missed in both first-look runs before this
+  change and right in both baseline runs. The other is `16_grad_student` turn 1
+  in one run: seven of its eight items were stored and Kairo asked which
+  Thursday the journal club is on, which the scorer counts as a wrong save
+  because something was stored and something expected was not. Two turns of 47
+  is inside what two runs differ by, so this neither shows a cost nor rules one
+  out.
+- The 127 older turns had four misses in each baseline run and four and five
+  after.
+
+**Three more steps, the same day**, each recorded as two runs on the same set:
+
+1. *Several changes in one call.* `update_event` became `update_events`: every
+   change of a message in one call and one approval that lists each, and each
+   change held to its own part of the message.
+2. *Changing a task, and one-off reminders.* `update_todos` sets, moves or takes
+   off a task's deadline, or rewords it, with no approval. The coordinator's
+   prompt said anything at a clock time goes to the calendar, against the task
+   guidance that a one-off reminder is a task; it now keeps a reminder that
+   names one clock time and does not repeat.
+3. *An add and a change in one area.* The coordinator may not split a message
+   for one area, and it has one call. It now makes one of the two, and the sweep
+   picks up the other: the sweep used to refuse a part that shared any word with
+   what was done, and now goes by the words each item came from (`said`).
+
+| 144 turns, two runs each | Baseline | Own words | 1 | 2 | 3 |
+|---|---|---|---|---|---|
+| Right | 93.8%, 93.7% | 95.4%, 93.8% | 94.6%, 97.7% | 97.0%, 97.7% | 96.2%, 95.4% |
+| Dev | 91.3%, 91.1% | 95.1%, 93.9% | 95.2%, 98.8% | 97.6%, 98.8% | 96.4%, 96.4% |
+| Holdout | 97.9%, 97.9% | 95.7%, 93.6% | 93.6%, 95.8% | 95.8%, 95.7% | 95.7%, 93.6% |
+| Wrong save or false claim | 2, 2 | 0, 1 | 0, 0 | 0, 0 | 2, 2 |
+| `15_baker`, right of 8 | 2, 1 | 6, 6 | 8, 8 | 8, 8 | 8, 8 |
+| Bar | pass, pass | pass, pass | pass, pass | pass, pass | pass, pass |
+
+What the turns show:
+
+- **"move the flour delivery to 11 and the café drop to 6:30am"** is right from
+  step 1 on: one approval for both, and both made when it is approved.
+- **"remind me at 4pm to leave for the dentist"** was wrong in six of the eight
+  runs before step 2 (the calendar agent asked which day) and is right in all
+  four since: a task due today at 16:00.
+- **"... pls add task for it due fri. also set ch3 discussion due thu and figs
+  3.4/3.5 due wed"** stored nothing in every run through step 2. In step 2 the
+  model split it into an add and a change, both for tasks, and the split was
+  refused twice. After step 3 it is right in one run. In the other the task was
+  added and one of the two deadlines set, and the reply named both and did not
+  say the figures' deadline was not set. That is a part left out without a
+  word, which is worse than a refusal, and it is why the last column has more
+  wrong saves than the one before it.
+- **A side effect of step 2, fixed in step 3.** "he takes his meds at 8am and
+  8pm every day, remind me" stored both events and then asked "What day should I
+  remind you?" in both runs of step 2, and in none of the ten runs before. The
+  rule for the coordinator's reminders was too wide; narrowed to one clock time
+  and no repeat, the question is gone.
+- **`16_grad_student`, turn 1** was counted a wrong save in three of the eight
+  runs since the first step and in none of the four before: seven of its eight
+  items are stored and Kairo asks which Thursday the journal club is on. The
+  date is ambiguous and the reply says what was stored, but something expected
+  was not. Whether the changes made this more likely is not known.
+- **The holdout has been one to two turns under the baseline throughout.** The
+  turns differ from run to run ("pharmacy pickup tmrw", the Thursday question,
+  a question about which Wednesday), and 47 turns cannot tell a small cost from
+  none.
+
+Each step was written looking at the dev persona, and the model fills `said`
+with the user's words on every item of every call that was looked at (35 of 35,
+all believed). That shows the mechanism is in use, not that it carries over to
+messages nobody here has read. A new simulated week is the test of that.
+
 A holdout wears out. The first one was read in every run while the graph was
 built, and two checks were prompted by its turns, so on 2026-11-13 it became
 dev and three new personas took its place. They were committed before any path

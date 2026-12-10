@@ -61,7 +61,7 @@ def test_a_date_that_is_still_wrong_after_one_retry_is_never_stored(chat):
 
 
 PILL = {"title": "take my blood pressure pill", "date": "2026-11-13", "start": "08:00", "end": None,
-        "recurrence": {"freq": "daily", "interval": 1, "by_day": []}}
+        "recurrence": {"freq": "daily", "interval": 1, "by_day": []}, "said": ""}
 
 
 def test_a_repeating_reminder_proposed_as_a_task_is_sent_back_and_goes_to_the_calendar(chat):
@@ -135,6 +135,32 @@ def test_when_the_model_cannot_tell_which_task_it_asks_and_the_answer_settles_it
     chat.model.append(call("complete_todo", task_id="t2"))
     assert chat("the committee one") == "Checked off: email advisor about committee date."
     assert chat.question() is None and "Which one" in chat.asked[1]["system"]
+
+
+def test_a_deadline_set_on_a_task_changes_that_task_and_adds_none(chat):
+    seed(chat, "fix figs 3.4 + 3.5 in R", "finish ch3 discussion section")
+    chat.model.append(call("update_todos", changes=[
+        {"task_id": "t1", "new_title": None, "new_due_date": "2026-11-18", "new_due_time": None, "remove_due": False,
+         "said": "figs 3.4/3.5 due wed"},
+        {"task_id": "t2", "new_title": None, "new_due_date": "2026-11-19", "new_due_time": "17:00", "remove_due": False,
+         "said": "ch3 discussion due thu 5pm"}]))
+
+    reply = chat("set figs 3.4/3.5 due wed and ch3 discussion due thu 5pm")
+
+    assert reply.splitlines() == ["Updated task: fix figs 3.4 + 3.5 in R — due Wed 18 Nov.",
+                                  "Updated task: finish ch3 discussion section — due Thu 19 Nov, 5 PM."]
+    assert todos(chat) == [("fix figs 3.4 + 3.5 in R", "2026-11-18", False),
+                           ("finish ch3 discussion section", "2026-11-19T17:00:00", False)]
+    assert list_approval_requests(USER, chat.data_dir, status="pending") == []
+
+
+def test_a_reminder_for_one_time_is_a_task_due_then(chat):
+    """The coordinator keeps it: a reminder that does not repeat is not the calendar's."""
+    chat.model.append(call("add_todos", items=[item("leave for the dentist", None, "16:00")]))
+
+    assert chat("remind me at 4pm to leave for the dentist") == "Added task: leave for the dentist — due Thu 12 Nov, 4 PM."
+    assert "is a task with a due time and is yours" in chat.asked[0]["system"]
+    assert "add_todos" in chat.asked[0]["tools"] and "update_todos" in chat.asked[0]["tools"]
 
 
 def test_removing_a_task_waits_for_approval_and_approving_needs_no_model(chat):
@@ -222,7 +248,7 @@ def test_the_model_is_given_the_calendar_the_tools_and_the_conversation_so_far(c
     assert "tasks: The to-do list" in first["system"] and "habits: Habits the user tracks" in first["system"]
     assert "No habits are tracked yet." in first["system"]
     assert "The to-do list is empty." in first["system"] and "] buy milk" in second["system"]
-    assert first["tools"] == ["add_todos", "complete_todo", "remove_todos", "list_todos",
+    assert first["tools"] == ["add_todos", "update_todos", "complete_todo", "remove_todos", "list_todos",
                               "add_habit", "log_habit", "remove_habit", "show_habits",
                               "write_journal", "show_journal", "hand_off", "do_several", "ask_user"]
     assert first["turns"] == [("user", "add todo buy milk")]
