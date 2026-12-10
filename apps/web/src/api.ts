@@ -1,4 +1,4 @@
-import type { OpsStats } from "./lib/ops";
+import type { OpsAccount, OpsLogEntry, OpsReport, OpsStats, OpsSwitch } from "./lib/ops";
 import type { ScheduleData } from "./types";
 
 // Production support: set VITE_API_BASE=/api and proxy through Vercel rewrites.
@@ -169,10 +169,43 @@ export async function confirmAccountEmail(token: string, password: string, verif
 /** The service's last `days` days and what has gone wrong in the last hour. Admins only. */
 export async function fetchOpsStats(days: number): Promise<OpsStats> {
   const res = await apiFetch(`/ops/stats?days=${days}`);
-  if (res.status === 403) throw new Error("This page is for admins.");
+  if (res.status === 403) {
+    // The server says which it is: not an admin, or an admin without two-step sign-in.
+    const body = (await res.json().catch(() => ({}))) as { detail?: string };
+    throw new Error(body.detail ?? "This page is for admins.");
+  }
   if (!res.ok) throw new Error("Could not load the figures. Try again.");
   return (await res.json()) as OpsStats;
 }
+
+/** What the server tells an admin whose account has no two-step sign-in yet. */
+export const ADMIN_NEEDS_MFA = "Turn on two-step sign-in for this account to use the operations pages.";
+
+export const fetchSwitches = () =>
+  accountRequest<{ switches: OpsSwitch[] }>("/ops/switches").then((body) => body.switches);
+export const setSwitch = (name: string, off: boolean) =>
+  accountRequest<OpsSwitch>(`/ops/switches/${encodeURIComponent(name)}`, { off });
+
+/** The account with exactly this email, or null. Sent in the body, so the email is in no address. */
+export const findAccount = (email: string) =>
+  accountRequest<{ account: OpsAccount | null }>("/ops/accounts/find", { email }).then((body) => body.account);
+export const setAccountDisabled = (id: string, disabled: boolean) =>
+  accountRequest<{ account: OpsAccount }>(`/ops/accounts/${encodeURIComponent(id)}/${disabled ? "disable" : "enable"}`, {})
+    .then((body) => body.account);
+/** Delete someone's account for them. Takes its email typed again and the admin's own password and code. */
+export const deleteAccountAsAdmin = (id: string, email: string, password: string, code: string) =>
+  accountRequest<{ detail: string }>(`/ops/accounts/${encodeURIComponent(id)}/delete`, { email, password, code });
+
+export const fetchReports = (resolved: boolean) =>
+  accountRequest<{ feedback: OpsReport[]; retention_days: number }>(`/ops/feedback?resolved=${resolved}`);
+export const resolveReport = (id: string) =>
+  accountRequest<{ detail: string }>(`/ops/feedback/${encodeURIComponent(id)}/resolve`, {});
+export const fetchAdminLog = () =>
+  accountRequest<{ log: OpsLogEntry[]; retention_days: number }>("/ops/log");
+
+/** Send one reply to the Kairo team as wrong, with the message it answered and an optional note. */
+export const reportTurn = (sessionId: string, message: string, reply: string, note: string) =>
+  accountRequest<{ id: string }>("/personal-manager/feedback", { session_id: sessionId, message, reply, note });
 
 export type SecurityStatus = { email_verified: boolean; mfa_enabled: boolean; recovery_codes_remaining: number };
 export const fetchSecurity = () => accountRequest<SecurityStatus>("/auth/security");

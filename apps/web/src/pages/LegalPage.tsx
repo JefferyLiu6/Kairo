@@ -78,6 +78,13 @@ export function PrivacyPage() {
       <li><strong>Figures about the service.</strong> For each request: the time, which part of Kairo
         was asked, whether it worked and how long it took. These hold no account, no address and no
         text, and are deleted after 30 days.</li>
+      <li><strong>Replies you report.</strong> Under each of Kairo’s replies is “Report this reply”.
+        If you use it, Kairo stores the message you sent, that reply and any note you add, with the
+        internal identifier of your account, so the person who runs Kairo can see what went wrong.
+        Nothing is sent unless you press Send, and nothing else from your account goes with it.</li>
+      <li><strong>A record of what the person who runs Kairo does.</strong> Each time they look up,
+        disable, enable or delete an account, the time and the account’s internal identifier are
+        written down. The record does not hold your email address.</li>
     </ul>
     <p>Kairo sets one cookie, which keeps you signed in. It has no advertising and no analytics tracking.</p>
 
@@ -108,6 +115,19 @@ export function PrivacyPage() {
     <p>The person who runs Kairo has access to the server, so they are able to read what is stored on
       it, and during the beta they can read the recorded conversations at LangSmith. They look at them
       to find and fix faults, and for no other purpose. Kairo gives no one else access.</p>
+    <p>Kairo also has a page for the person who runs it. To open it they must sign in with a second
+      factor, and everything they do there is recorded. On it they can:</p>
+    <ul>
+      <li><strong>Look up an account by its exact email address</strong> and see its name, when it was
+        created and last used, whether its email is verified, whether two-step sign-in is on, how many
+        messages it has left today and how many chat threads it has. The page does not show your
+        schedule, tasks, notes or messages.</li>
+      <li><strong>Read the replies you reported,</strong> as described above.</li>
+      <li><strong>Disable an account</strong> that breaks the terms, which signs it out and stops it
+        signing in but deletes nothing, or <strong>delete an account</strong> when its owner asks.
+        You are sent an email whenever either happens to your account.</li>
+      <li><strong>Pause sign-ups, the demo or chat</strong> for everyone, for example during a fault.</li>
+    </ul>
 
     <h2>How it is protected</h2>
     <p>Your data is kept on one server. Passwords are hashed, sign-in sessions are stored as hashes,
@@ -124,15 +144,22 @@ export function PrivacyPage() {
         conversation. Deleting your account, or a demo account expiring, does not remove them
         sooner.</li>
       <li><strong>Error reports at Sentry:</strong> until Sentry’s retention period ends.</li>
+      <li><strong>Replies you reported:</strong> for 90 days, or until you delete your account if that
+        is sooner.</li>
+      <li><strong>The record of what the person who runs Kairo did:</strong> for one year. It names an
+        account only by its internal identifier, so after an account is deleted it no longer points
+        to anyone.</li>
     </ul>
 
     <h2>Your choices</h2>
     <ul>
       <li><strong>Take a copy.</strong> In the app, open Account security and choose Download my data.
-        The copy holds what is on Kairo’s server; it does not include the records at LangSmith.</li>
+        The copy holds what is on Kairo’s server, the replies you reported included; it does not
+        include the records at LangSmith.</li>
       <li><strong>Delete everything on Kairo’s server.</strong> In Account security, choose Delete my
-        account. Your account and everything Kairo stores in it are deleted, and Kairo’s access to a
-        connected calendar is ended.</li>
+        account. Your account and everything Kairo stores in it are deleted, the replies you reported
+        included, and Kairo’s access to a connected calendar is ended. If you cannot sign in, write
+        to {contact} from the email address of your account and it will be deleted for you.</li>
       <li><strong>Have your recorded conversations removed.</strong> Write to {contact} from the email
         address of your account.</li>
       <li><strong>Disconnect your calendar</strong> at any time from the schedule panel. Kairo asks

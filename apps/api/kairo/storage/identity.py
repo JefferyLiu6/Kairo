@@ -176,6 +176,8 @@ def login_session(data_dir: str, email: str, password: str, code: str, previous:
         user = db.execute("SELECT * FROM users WHERE email = ?", (email.strip().lower(),)).fetchone()
         if not _password(user, password):
             raise IdentityError("Invalid email or password")
+        if user["disabled_at"]:     # said only to someone who has the password
+            raise IdentityError("This account has been disabled. Contact the Kairo team if you think this is a mistake.")
         state = _state(db, user["id"])
         if not state["email_verified"]:
             raise IdentityError("Verify your email before signing in. You can request a new verification link.")

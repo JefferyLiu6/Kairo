@@ -42,3 +42,16 @@ test('the last full day is yesterday, or the only day when there is one', () => 
   assert.equal(ops.lastFullDay(days.slice(1)).day, '2026-12-10');
   assert.equal(ops.lastFullDay([]), null);
 });
+
+test('a stored time is worded in UTC, and a missing one is a dash', () => {
+  assert.equal(ops.when('2026-12-10T04:07:54.123456+00:00'), '10 Dec 2026, 04:07 UTC');
+  assert.equal(ops.when(null), '–');
+});
+
+test('an admin action reads as words, with a switch by its title and an account by its id', () => {
+  const entry = (action, target = '', detail = '') => ({ at: '', admin_email: 'a@example.com', action, target, detail });
+  assert.equal(ops.logLine(entry('switch.off', 'signups')), 'Turned off new accounts');
+  assert.equal(ops.logLine(entry('account.disable', '1a2b3c')), 'Disabled an account 1a2b3c');
+  assert.equal(ops.logLine(entry('stats.view', '', '7 days')), 'Read the figures (7 days)');
+  assert.equal(ops.logLine(entry('something.new', 'x')), 'something.new x');
+});

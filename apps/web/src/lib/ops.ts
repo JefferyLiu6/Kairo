@@ -16,7 +16,31 @@ export type OpsDay = {
   cost_usd: number | null;
 };
 
-export type OpsStats = { generated_at: string; days: OpsDay[]; alerts: string[]; prices_set: boolean };
+export type OpsStats = {
+  generated_at: string; days: OpsDay[]; alerts: string[]; prices_set: boolean;
+  off: string[];            // the switches an admin has turned off
+  open_reports: number;     // turns users reported that nobody has resolved
+};
+
+/** A part of the service an admin can turn off, and what a user is told while it is off. */
+export type OpsSwitch = {
+  name: string; off: boolean; changed_at: string | null; changed_by: string | null; message: string;
+};
+
+/** An account as the operator sees it: how it stands, and nothing it stored. */
+export type OpsAccount = {
+  id: string; email: string; display_name: string; created_at: string; is_demo: boolean;
+  disabled_at: string | null; credits_remaining: number; last_seen_at: string | null; threads: number;
+  email_verified: boolean; mfa_enabled: boolean; is_admin: boolean;
+};
+
+/** A reply a user reported as wrong, with the `session` value its thread's traces carry. */
+export type OpsReport = {
+  id: string; at: string; user_id: string; session_id: string; message: string; reply: string; note: string;
+  trace_session: string; resolved_at: string | null; resolved_by: string | null;
+};
+
+export type OpsLogEntry = { at: string; admin_email: string; action: string; target: string; detail: string };
 
 const NONE = "–";
 
@@ -49,4 +73,38 @@ export function dayLabel(day: string): string {
 /** The last full day: yesterday when there are two days or more, else the only day there is. */
 export function lastFullDay(days: OpsDay[]): OpsDay | null {
   return days.length >= 2 ? days[days.length - 2] : days[days.length - 1] ?? null;
+}
+
+const SWITCH_TITLES: Record<string, string> = { signups: "New accounts", demo: "Demo", chat: "Chat" };
+
+export function switchTitle(name: string): string {
+  return SWITCH_TITLES[name] ?? name;
+}
+
+/** "10 Dec 2026, 04:07 UTC" for a stored time, which is UTC. */
+export function when(iso: string | null): string {
+  if (!iso) return NONE;
+  const at = new Date(iso);
+  const day = at.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+  return `${day}, ${time} UTC`;
+}
+
+const ACTIONS: Record<string, string> = {
+  "stats.view": "Read the figures",
+  "account.lookup": "Looked up an account",
+  "account.disable": "Disabled an account",
+  "account.enable": "Enabled an account",
+  "account.delete": "Deleted an account",
+  "switch.off": "Turned off",
+  "switch.on": "Turned back on",
+  "feedback.view": "Read the reported replies",
+  "feedback.resolve": "Resolved a report",
+};
+
+/** What an admin did, in words. An account is named by its id: the log never holds its email. */
+export function logLine(entry: OpsLogEntry): string {
+  const action = ACTIONS[entry.action] ?? entry.action;
+  const target = entry.action.startsWith("switch.") ? switchTitle(entry.target).toLowerCase() : entry.target;
+  return [action, target, entry.detail && `(${entry.detail})`].filter(Boolean).join(" ");
 }

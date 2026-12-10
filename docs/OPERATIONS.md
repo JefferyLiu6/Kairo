@@ -62,9 +62,11 @@ UTC days: chat turns, p50 and p90 latency, errors, 402s (out of credits), 429s
 `/health/alerts` is reporting at the top.
 
 Only an admin can open it: a signed-in account whose email is in `ADMIN_EMAILS`
-(comma-separated). A signed-in account's email is verified, so listing the
-address is enough. A demo account is never an admin. Everyone else gets 403 from
-the route and is sent back to the app by the page.
+(comma-separated) and that has two-step sign-in on. A signed-in account's email
+is verified, so listing the address is enough to name the admin. A listed account
+without two-step sign-in is told to turn it on in Account security, and sees
+nothing until it has. A demo account is never an admin. Everyone else gets 403
+from the route and is sent back to the app by the page.
 
 The figures come from `ops.db` in the data directory
 (`kairo/storage/ops_store.py`). One row is written for each answered request,
@@ -76,6 +78,55 @@ Cost is tokens times the prices in `MODEL_PRICES`, US dollars per million input
 and output tokens: `MODEL_PRICES={"gpt-6-luna": [0.1, 0.5]}`. Prices change and
 none are built in. A day shows no cost when a model it used has no price, since a
 total that left a model out would read as the whole bill.
+
+## What an admin can do
+
+Below the figures, the page has four sections. Each is an `/ops/` route in
+`kairo/api/admin.py`, and all of it is kept in `admin.db` in the data directory
+(`kairo/storage/admin_store.py`).
+
+**Emergency switches.** Three parts of the service can be turned off and back on
+without a deploy. A switch takes effect on the next request and touches nothing
+anyone has stored.
+
+| Switch | While it is off |
+|---|---|
+| New accounts | `/auth/signup` answers 503: "Kairo is not taking new accounts right now." |
+| Demo | `/auth/demo` answers 503 |
+| Chat | The three chat routes answer 503 before a credit is spent: "Kairo is paused for maintenance." |
+
+Use them when cost is running away or something is being abused. A refused
+request is a 503, so it counts as an error in the figures and in
+`/health/alerts`: while chat is off and people are trying to use it, the hourly
+check fails and emails you, which is the reminder to turn it back on.
+
+**Accounts.** Type an account's exact email to see how it stands: name, when it
+was created and last used, whether its email is verified, whether it is disabled
+or has two-step sign-in, credits left and how many chat threads it has. There is
+no list of accounts and nothing an account stored is shown. From there:
+
+- *Disable* signs the account out everywhere and refuses its sign-in until you
+  *Enable* it. What it stored stays.
+- *Delete* removes the account and everything stored for it, as the owner could
+  from Account security. Type the account's email again and give your own
+  password and a second-factor code. Do it only when the owner asked.
+
+The owner is emailed each time. An admin account cannot be disabled or deleted
+here: take it out of `ADMIN_EMAILS` first.
+
+**Reported replies.** Under each reply in the chat is "Report this reply". It
+says what it sends (the user's message, the reply, and a note if they write
+one), and sends only when they press Send. The page lists the open reports with
+the account id and a `trace session` value. To see the whole turn, open the
+LangSmith project and filter traces by metadata `session` equal to that value,
+around the time shown. Mark a report resolved when it is dealt with. A report is
+deleted after 90 days, is in the user's export, and goes when their account is
+deleted.
+
+**Record of admin actions.** Everything done from the page is written down, a
+look included: when, which admin, what, and the id it was about. An account is
+recorded by its id, never its email. The record is kept for 365 days and nothing
+on the page can change it.
 
 ## Errors: Sentry
 
@@ -133,7 +184,8 @@ API keys are never traced (`tests/graph/test_graph_tracing.py`).
 
 | Setting | What it does | Default |
 |---|---|---|
-| `ADMIN_EMAILS` | Accounts that may open `/admin`, comma-separated | none |
+| `ADMIN_EMAILS` | Accounts that may open `/admin`, comma-separated; each also needs two-step sign-in on | none |
+| `FEEDBACK_RATE_LIMIT_HOURLY` | Replies one user may report as wrong in an hour | 20 |
 | `MODEL_PRICES` | `{"model": [input, output]}` in US dollars per million tokens | none, so no cost is shown |
 | `SENTRY_DSN` | Where errors are sent | unset, so nothing is sent |
 | `SENTRY_ENVIRONMENT` | The name errors are filed under | `production` |
