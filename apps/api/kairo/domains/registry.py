@@ -132,6 +132,20 @@ class DomainSpec:
         return hashlib.sha256(shown.encode("utf-8")).hexdigest()[:8]
 
 
+def _optional_fields(schema: Any) -> list[str]:
+    """The fields of a tool's argument schema, at any depth, that are not listed as required."""
+    found: list[str] = []
+    if isinstance(schema, dict):
+        if isinstance(schema.get("properties"), dict):
+            found += [name for name in schema["properties"] if name not in schema.get("required", [])]
+        for value in schema.values():
+            found += _optional_fields(value)
+    elif isinstance(schema, list):
+        for value in schema:
+            found += _optional_fields(value)
+    return found
+
+
 class Registry:
     def __init__(self) -> None:
         self._domains: dict[str, DomainSpec] = {}
@@ -164,7 +178,13 @@ class Registry:
                 raise ValueError(f"tool {tool.name!r} needs at least one example message")
             if tool.kind in ("read", "lookup") and tool.read is None:
                 raise ValueError(f"tool {tool.name!r} must say what it reads (read=...)")
-            tool.schema()  # fails here, not in front of a user, if the arguments cannot be made strict
+            schema = tool.schema()  # fails here, not in front of a user, if the arguments cannot be made strict
+            optional = _optional_fields(schema["function"]["parameters"])
+            if optional:
+                # A strict function has to list every field as required, or the provider refuses the
+                # whole request. A field with a default is left out of that list without a word.
+                raise ValueError(f"tool {tool.name!r}: {', '.join(optional)} has a default; give every field "
+                                 "with no default, and let the model send null or an empty value")
         self._domains[domain.name] = domain
         self._tools.update({tool.name: tool for tool in domain.tools})
 

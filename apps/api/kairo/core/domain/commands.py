@@ -26,6 +26,21 @@ class TodoRemoveCommand(TodoCompleteCommand):
     pass
 
 
+class TodoUpdateCommand(_CommandModel):
+    """Change a task that is on the list: a new title, a new due date, or its due date taken off."""
+
+    id: str
+    title: Optional[str] = None
+    due: Optional[str] = None
+    clear_due: bool = False
+
+    @model_validator(mode="after")
+    def _changes_something(self) -> "TodoUpdateCommand":
+        if self.title is None and self.due is None and not self.clear_due:
+            raise ValueError("todo_update requires a new title, a new due date or clear_due")
+        return self
+
+
 class RecurrenceCommand(_CommandModel):
     freq: str = "weekly"
     interval: int = 1
@@ -170,6 +185,7 @@ _COMMANDS_BY_ACTION: dict[str, type[_CommandModel]] = {
     "todo_add": TodoAddCommand,
     "todo_complete": TodoCompleteCommand,
     "todo_remove": TodoRemoveCommand,
+    "todo_update": TodoUpdateCommand,
     "schedule_add": ScheduleAddCommand,
     "schedule_update": ScheduleUpdateCommand,
     "schedule_remove": ScheduleRemoveCommand,

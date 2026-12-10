@@ -7,13 +7,13 @@ from kairo.storage.control_store import list_approval_requests
 from kairo.storage.decision_log import list_turn_decisions
 from kairo.storage.store import RecurrenceRule, ScheduleData, ScheduleEntry, load_schedule, save_schedule
 
-from tests.graph.conftest import THREAD, USER, call, item, say, todos
+from tests.graph.conftest import THREAD, USER, call, change, item, say, todos, update
 
 TO_SCHEDULE = call("hand_off", domain="schedule")
 
 
-def event(title, date, start, end=None, recurrence=None):
-    return {"title": title, "date": date, "start": start, "end": end, "recurrence": recurrence}
+def event(title, date, start, end=None, recurrence=None, said=""):
+    return {"title": title, "date": date, "start": start, "end": end, "recurrence": recurrence, "said": said}
 
 
 def create(*events):
@@ -45,7 +45,7 @@ def test_an_event_is_handed_to_the_schedule_agent_and_answered_from_the_calendar
     coordinator, agent = chat.asked
     assert coordinator["prompt"] == "coordinator" and agent["prompt"] == "schedule_agent"
     assert "[disc0001] 11:00–12:00 discovery call" in agent["system"] and "Thursday 2026-11-12 10:00" in agent["system"]
-    assert agent["tools"] == ["create_events", "find_free_time", "suggest_event", "update_event", "remove_events",
+    assert agent["tools"] == ["create_events", "find_free_time", "suggest_event", "update_events", "remove_events",
                               "skip_occurrence", "change_occurrence", "end_series", "show_events", "answer", "ask_user",
                               "hand_back"]
     assert agent["turns"] == [("user", "Schedule a board prep session Tuesday at 3pm")]
@@ -166,8 +166,7 @@ def test_an_approval_command_leaves_the_question_parked_not_lost(chat):
 
 def move_discovery_call(chat):
     seed(chat)
-    chat.model.extend([TO_SCHEDULE, call("update_event", event_id="disc0001", new_title=None, new_date=None,
-                                         new_start="16:00", new_end=None)])
+    chat.model.extend([TO_SCHEDULE, update("disc0001", new_start="16:00")])
     return chat("move the discovery call to 4pm")
 
 
@@ -179,6 +178,29 @@ def test_moving_an_event_waits_for_approval_and_says_what_will_change(chat):
     assert prompt.startswith(f"Approval required [{pending.id}]: Update schedule event: discovery call — "
                              "4 PM–5 PM (was 11 AM–12 PM)")
     assert ("discovery call", "2026-11-18", "11:00", "12:00") in calendar(chat)
+
+
+def test_two_changes_in_one_message_are_asked_for_once_and_both_made(chat):
+    seed(chat)
+    save_schedule(ScheduleData(entries=[*load_schedule(USER, chat.data_dir).entries, ScheduleEntry(
+        id="dana0001", title="call with Dana at Contoso", date="2026-11-13", start="14:00", end="14:30")]),
+        USER, chat.data_dir)
+    chat.model.extend([TO_SCHEDULE, call("update_events", changes=[
+        change("disc0001", said="move the discovery call to 11:30", new_start="11:30"),
+        change("dana0001", said="the contoso call to 3pm", new_start="15:00")])])
+
+    prompt = chat("move the discovery call to 11:30 and the contoso call to 3pm")
+
+    (pending,) = list_approval_requests(USER, chat.data_dir, status="pending")
+    assert prompt.splitlines()[:3] == [
+        f"Approval required [{pending.id}]: Update 2 schedule events:",
+        "- discovery call — 11:30 AM–12:30 PM (was 11 AM–12 PM)",
+        "- call with Dana at Contoso — 3 PM–3:30 PM (was 2 PM–2:30 PM)"]
+    assert ("discovery call", "2026-11-18", "11:00", "12:00") in calendar(chat)      # nothing moved yet
+
+    chat(f"approve {pending.id}")
+    assert ("discovery call", "2026-11-18", "11:30", "12:30") in calendar(chat)
+    assert ("call with Dana at Contoso", "2026-11-13", "15:00", "15:30") in calendar(chat)
 
 
 def test_yes_right_after_the_approval_prompt_approves_it(chat):

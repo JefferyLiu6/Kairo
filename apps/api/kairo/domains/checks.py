@@ -49,7 +49,7 @@ def dates_the_wording_allows(say: str, now: datetime) -> Optional[set[date]]:
         return {today}
     if re.search(r"\byesterday\b", text):
         return {today - timedelta(days=1)}
-    if found := re.search(r"\b(\d{1,2})/(\d{1,2})\b", text):
+    if found := re.search(r"(?<![\d./])(\d{1,2})/(\d{1,2})(?![\d/]|\.\d)", text):
         named = _next_occurrence(today, int(found[1]), int(found[2])) if int(found[1]) <= 12 else None
         return {named} if named else None
     if found := re.search(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2})(?:st|nd|rd|th)?\b", text):
@@ -131,6 +131,57 @@ def times_the_wording_gives(say: str) -> set[str]:
     if re.search(r"\bmidnight\b", text):
         times.add("00:00")
     return times
+
+
+_A_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|(?<![\d./])\d{1,2}/\d{1,2}(?![\d/]|\.\d)")
+# A number that may be a clock time: "7", "10:30", "830", "545pm". Not part of a word ("v2"), a
+# decimal ("3.4") or a longer number.
+_A_CLOCK = re.compile(r"(?<![\w.:/])(\d{1,2})(?::?(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?(?![\w:/]|\.\d)", re.I)
+
+
+def clocks_the_wording_could_mean(say: str) -> set[str]:
+    """Every clock time these words could be giving, as HH:MM, read generously.
+
+    `times_the_wording_gives` reads only what is stated outright, to hold one event to it. This
+    answers the opposite question, whether a proposed time is anywhere in the words at all: "10:30"
+    with no am or pm may be 10:30 or 22:30, "at 7" may be 07:00 or 19:00, "830" may be 08:30. A
+    time that is none of these was not read from the words; it was made up.
+    """
+    times = set(times_the_wording_gives(say))
+    for hour, minute, half in _A_CLOCK.findall(_A_DATE.sub(" ", say)):
+        hour, minute = int(hour), int(minute or 0)
+        if hour > 23 or minute > 59:
+            continue
+        if half:
+            if 1 <= hour <= 12:
+                times.add(_clock(_minutes(str(hour), str(minute), half.lower().startswith("p"))))
+        elif hour > 12 or hour == 0:
+            times.add(f"{hour:02d}:{minute:02d}")           # 24-hour: one reading
+        else:
+            times.update(_clock(_minutes(str(hour), str(minute), afternoon)) for afternoon in (False, True))
+    return times
+
+
+def own_parts(parts: list[str], texts: tuple[str, ...]) -> list[str]:
+    """For each item a model proposed, the part of the message it says the item came from, or "".
+
+    A model that proposes several things from one message is asked which words each came from, so
+    each can be checked against its own words and not the others'. Its answer is believed only if
+    every word of it is in one of `texts` (the message, or the request it completes), if it is not
+    the whole of that text, and if no other item claims the same words. Otherwise the item has no
+    part of its own, and is checked as it was before: against everything.
+    """
+    def words(text: str) -> list[str]:
+        return re.findall(r"\w+", text.casefold())
+
+    spoken = [words(text) for text in texts]
+    claimed = [" ".join(words(part)) for part in parts]
+
+    def own(part: str, key: str) -> bool:
+        mine = words(part)
+        return bool(mine) and claimed.count(key) == 1 and any(
+            len(mine) < len(text) and all(word in text for word in mine) for text in spoken)
+    return [part.strip() if own(part, key) else "" for part, key in zip(parts, claimed)]
 
 
 def time_word_problem(say: str, proposed: Optional[str]) -> Optional[str]:

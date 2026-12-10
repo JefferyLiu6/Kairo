@@ -205,7 +205,7 @@ code never has to find an event from a description.
 | `create_events` | `schedule_add`; several events of one message in one call |
 | `find_free_time` | nothing: a lookup. The free stretches of one day and the starts that fit, for the agent |
 | `suggest_event` | `schedule_add` that waits for approval: a time the agent chose because the user gave none |
-| `update_event` | `schedule_update`; keeps the event's length when only the start moves |
+| `update_events` | `schedule_update`; several changes of one message in one call; keeps an event's length when only its start moves |
 | `remove_events` | `schedule_remove` for one event or several; the approval names every one |
 | `skip_occurrence` | `schedule_add_exception` for one day of a repeating event |
 | `change_occurrence` | `schedule_add_override` for one day of a repeating event |
@@ -250,6 +250,26 @@ with their ids, and `complete_todo` and `remove_todos` take ids. A pick is held
 to the user's words (`checks.not_what_was_said`): if the message names some
 tasks, the pick is among them, and if it uses a word that is on none of them,
 nothing is picked. The same check guards `remove_events`.
+
+`update_todos` changes tasks that are on the list: a deadline set, moved or taken
+off, or a new wording. It takes every change of a message in one call, needs no
+approval (a change can be put back, a removal cannot), and is stored as
+`todo_update`. A new day keeps the time a task had, and a new time keeps its
+day. Before it existed, a deadline for a task already on the list could only be
+given by adding the task a second time.
+
+**Several items in one call are each checked against their own words.**
+`create_events`, `update_events`, `add_todos` and `update_todos` take a list,
+and each item carries `said`: the part of the message it came from. The part is
+believed only if every word of it is the user's, it is not the whole message,
+and no other item claims the same words (`checks.own_parts`). An item with a
+part of its own is held to that part's day and time and to no other item's; an
+item without one is checked against the whole message, as a single item is.
+
+**A reminder for one time is a task; one that repeats is an event.** "Remind me
+at 4pm to leave for the dentist" is `add_todos` with a due time, and the
+coordinator keeps it. Kairo sends no notifications: the reminder is the task
+and its due time on the list.
 
 ### The assistant agent
 

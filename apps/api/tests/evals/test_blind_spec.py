@@ -9,11 +9,11 @@ from pydantic import ValidationError
 from evals.blind.spec import Expect, Turn, load_blind_set
 
 
-def test_the_set_is_the_ten_trial_personas_plus_four_written_later_as_holdouts():
+def test_the_set_is_the_ten_trial_personas_plus_six_added_later():
     blind = load_blind_set()
-    assert len(blind.scenarios) == 14 and len({s.id for s in blind.scenarios}) == 14
-    assert sum(len(s.turns) for s in blind.scenarios) == 127
-    assert sum(len(s.turns) for s in blind.scenarios if s.split == "holdout") == 42
+    assert len(blind.scenarios) == 16 and len({s.id for s in blind.scenarios}) == 16
+    assert sum(len(s.turns) for s in blind.scenarios) == 144
+    assert sum(len(s.turns) for s in blind.scenarios if s.split == "holdout") == 51
 
 
 def test_the_clock_is_pinned_to_the_thursday_the_messages_were_written_on():
@@ -25,10 +25,11 @@ def test_the_clock_is_pinned_to_the_thursday_the_messages_were_written_on():
 def test_some_personas_are_held_out_so_tuning_cannot_see_them():
     blind = load_blind_set()
     splits = Counter(s.split for s in blind.scenarios)
-    assert splits["dev"] == 10 and splits["holdout"] == 4
+    assert splits["dev"] == 11 and splits["holdout"] == 5
     # The first three holdouts were seen too often while the graph was built, and became dev.
+    # 15 and 16 are the messages with several requests in one area: one to tune against, one held out.
     assert {s.id for s in blind.scenarios if s.split == "holdout"} == {
-        "11_music_teacher", "12_caregiver", "13_oncall_developer", "14_office_manager"}
+        "11_music_teacher", "12_caregiver", "13_oncall_developer", "14_office_manager", "16_grad_student"}
 
 
 def test_every_scenario_names_the_things_a_reply_could_invent():

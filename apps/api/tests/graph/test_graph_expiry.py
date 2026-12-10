@@ -6,7 +6,7 @@ import sqlite3
 from kairo.storage.control_store import EXPIRED_MESSAGE, list_all_audit_events, list_approval_requests, pm_db_path
 from kairo.storage.store import ScheduleData, ScheduleEntry, load_schedule, save_schedule
 
-from tests.graph.conftest import USER, call
+from tests.graph.conftest import USER, call, update
 
 TO_SCHEDULE = call("hand_off", domain="schedule")
 
@@ -15,8 +15,7 @@ def ask_to_move_the_call(chat):
     save_schedule(ScheduleData(entries=[
         ScheduleEntry(id="disc0001", title="discovery call", date="2026-11-18", start="11:00", end="12:00"),
     ]), USER, chat.data_dir)
-    chat.model.extend([TO_SCHEDULE, call("update_event", event_id="disc0001", new_title=None, new_date=None,
-                                         new_start="16:00", new_end=None)])
+    chat.model.extend([TO_SCHEDULE, update("disc0001", new_start="16:00")])
     chat("move the discovery call to 4pm")
     (pending,) = list_approval_requests(USER, chat.data_dir, status="pending")
     return pending

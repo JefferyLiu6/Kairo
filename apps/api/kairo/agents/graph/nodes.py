@@ -567,7 +567,8 @@ def _split_problem(message: str, steps: list[dict[str, str]]) -> Optional[str]:
     """
     if len({step["domain"] for step in steps}) < 2:
         return ("this message is for one area, so it is not split: call that area's tool, or hand_off, with the "
-                "whole message")
+                "whole message. If it both adds something and changes something else there, call the tool for one "
+                "of the two: the other is picked up afterwards")
     said = set(re.findall(r"\w+", message.casefold()))
     for step in steps:
         added = [word for word in re.findall(r"\w+", step["request"].casefold()) if word not in said]
@@ -588,14 +589,42 @@ def sweepable(state: GraphState) -> bool:
             and state.get("handler") not in (None, "approval") and bool(_JOINS.search(state["message"])))
 
 
+def _said(value: Any) -> list[str]:
+    """Every `said` in a tool call's arguments: the parts of the message its items came from."""
+    if isinstance(value, dict):
+        own = [value["said"]] if isinstance(value.get("said"), str) and value["said"].strip() else []
+        return own + [found for inner in value.values() for found in _said(inner)]
+    if isinstance(value, list):
+        return [found for inner in value for found in _said(inner)]
+    return []
+
+
+def _already_done(part: str, state: GraphState, done: str) -> bool:
+    """Whether a part the sweep names is something the turn has dealt with, so it is not done twice.
+
+    When the turn's call says which words of the message each of its items came from, the part is
+    one of them if it lies within those words or they within it. "Add a task for it due fri" and
+    "set the figs task due wed" are then two requests although both say "task" and "due". A call
+    that does not say is judged as before: the part must share no word with what was done.
+    """
+    def words(text: str) -> set[str]:
+        return set(re.findall(r"\w+", text.casefold()))
+
+    used = [words(text) for text in _said((state.get("call") or {}).get("args"))]
+    if not used:
+        return named_in(part, (done,))
+    mine = words(part)
+    return any(mine <= other or other <= mine for other in used)
+
+
 async def sweep(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
     """Look for a request in the message that the turn did not touch, and do it.
 
     The coordinator does not always split a message that asks for two things: it hands the whole
     message to one area, and the other request is dropped without a word. Here the small model is
     shown the message beside what was done and names the part left out. It is only believed if
-    that part is the user's own words, is not most of the message, and shares no word with what
-    was done; then it is done like a part of a plan, through the same gate.
+    that part is the user's own words, is not most of the message, and is not something the turn
+    already dealt with (_already_done); then it is done like a part of a plan, through the same gate.
     """
     cfg = _config(config)
     message, done = state["message"], "\n".join(_lines(state))
@@ -605,7 +634,7 @@ async def sweep(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
         logger.exception("the sweep model failed; the turn replies with what it has")
         return {"swept": True, "route": "respond"}
     at = message.casefold().find(part.casefold())
-    if (at < 0 or len(part.split()) < 2 or len(part) > 0.8 * len(message) or named_in(part, (done,))):
+    if (at < 0 or len(part.split()) < 2 or len(part) > 0.8 * len(message) or _already_done(part, state, done)):
         return {"swept": True, "route": "respond"}
     return {"swept": True, "plan": [{"domain": "", "request": message[at:at + len(part)]}], "step_index": 0,
             "route": "step"}
