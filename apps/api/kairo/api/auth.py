@@ -16,7 +16,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 
 from kairo.api.rate_limit import RateLimitRule, bucket, email_bucket, enforce_rate_limit, env_limit, request_ip_bucket
-from kairo.storage import identity
+from kairo.storage import admin_store, identity
 from kairo.api import account_data
 from kairo.api import account_mail as mail
 from kairo.storage.user_store import User, create_demo_user, create_user, delete_expired_demo_users, delete_session, delete_user, get_session_user, init_users_db
@@ -157,11 +157,24 @@ def is_admin(user: User) -> bool:
     return not user.is_demo and user.email.strip().lower() in listed
 
 
+ADMIN_NEEDS_MFA = "Turn on two-step sign-in for this account to use the operations pages."
+
+
 def require_admin(request: Request) -> User:
+    """The signed-in admin. An admin account must have two-step sign-in on: with it on, every
+    session it has was opened with the second factor, so a stolen password alone opens nothing here."""
     user = require_user(request)
     if not is_admin(user):
         raise HTTPException(status_code=403, detail="Admin access required")
+    if not identity.status(_data_dir(), user.id)["mfa_enabled"]:
+        raise HTTPException(status_code=403, detail=ADMIN_NEEDS_MFA)
     return user
+
+
+def refuse_if_off(switch: str) -> None:
+    """Answer 503 while an admin has this part of the service turned off (kairo/storage/admin_store.py)."""
+    if admin_store.is_off(_data_dir(), switch):
+        raise HTTPException(status_code=503, detail=admin_store.SWITCHES[switch])
 
 
 # ── Models ────────────────────────────────────────────────────────────────────
@@ -214,6 +227,7 @@ class UserResponse(BaseModel):
 @router.post("/signup", status_code=200)
 def signup(req: SignupRequest, request: Request, background: BackgroundTasks) -> dict:
     _auth_rate_limit(request, _signup_rules(), ip_kind="auth_signup_ip")
+    refuse_if_off("signups")
     data_dir = _data_dir()
     init_users_db(data_dir)
 
@@ -589,8 +603,9 @@ def _seed_demo_user(user_id: str, data_dir: str) -> None:
 
 
 def _cleanup_demo_data(data_dir: str, user_id: str) -> None:
-    """Remove a demo user's data directory."""
+    """Remove a demo user's data directory, and anything it reported."""
     from kairo.storage.store import pm_dir
+    admin_store.forget_user(data_dir, user_id)
     user_dir = pm_dir(user_id, data_dir)
     try:
         shutil.rmtree(user_dir, ignore_errors=True)
@@ -605,6 +620,7 @@ def demo(request: Request, response: Response) -> UserResponse:
     _auth_rate_limit(
         request, _demo_global_rules(), bucket("auth_demo_global", "all"), include_ip=False
     )
+    refuse_if_off("demo")
     data_dir = _data_dir()
     init_users_db(data_dir)
 

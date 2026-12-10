@@ -58,7 +58,8 @@ CREATE TABLE IF NOT EXISTS users (
     is_demo         INTEGER NOT NULL DEFAULT 0,
     demo_expires_at TEXT,
     credits_remaining INTEGER NOT NULL DEFAULT 10,
-    credits_reset_on TEXT
+    credits_reset_on TEXT,
+    disabled_at     TEXT            -- set while an admin has the account disabled
 );
 
 CREATE TABLE IF NOT EXISTS auth_sessions (
@@ -95,6 +96,7 @@ def init_users_db(data_dir: str) -> None:
         "ALTER TABLE users ADD COLUMN demo_expires_at TEXT",
         "ALTER TABLE users ADD COLUMN credits_remaining INTEGER NOT NULL DEFAULT 10",
         "ALTER TABLE users ADD COLUMN credits_reset_on TEXT",
+        "ALTER TABLE users ADD COLUMN disabled_at TEXT",
     ):
         try:
             conn.execute(stmt)
@@ -255,6 +257,50 @@ def user_created_at(data_dir: str, user_id: str) -> Optional[str]:
     return row["created_at"] if row else None
 
 
+@dataclass
+class AccountRecord:
+    """An account as the operator sees it: who and how it stands, and nothing it stored."""
+    id: str
+    email: str
+    display_name: str
+    created_at: str
+    is_demo: bool
+    disabled_at: Optional[str]      # when an admin disabled it; None while it can sign in
+    credits_remaining: int
+    last_seen_at: Optional[str]     # the latest use of any live session; None when signed out everywhere
+    threads: int
+
+
+def account_record(data_dir: str, *, email: str = "", user_id: str = "") -> Optional[AccountRecord]:
+    """The account with exactly this email, or this id; None if there is none."""
+    column, value = ("id", user_id) if user_id else ("email", email.lower().strip())
+    with _conn(data_dir) as db:
+        row = db.execute(
+            "SELECT u.id, u.email, u.display_name, u.created_at, COALESCE(u.is_demo, 0) AS is_demo, u.disabled_at, "
+            "       COALESCE(u.credits_remaining, 0) AS credits_remaining, "
+            "       (SELECT MAX(last_seen_at) FROM auth_sessions WHERE user_id = u.id) AS last_seen_at, "
+            "       (SELECT COUNT(*) FROM chat_threads WHERE user_id = u.id) AS threads "
+            f"FROM users u WHERE u.{column} = ?", (value,),
+        ).fetchone()
+    if row is None:
+        return None
+    return AccountRecord(id=row["id"], email=row["email"], display_name=row["display_name"],
+                         created_at=row["created_at"], is_demo=bool(row["is_demo"]), disabled_at=row["disabled_at"],
+                         credits_remaining=int(row["credits_remaining"]), last_seen_at=row["last_seen_at"],
+                         threads=int(row["threads"]))
+
+
+def set_account_disabled(data_dir: str, user_id: str, disabled: bool) -> bool:
+    """Disable an account, signing it out everywhere, or let it sign in again. Nothing it stored
+    is touched. False if there is no such account."""
+    with _conn(data_dir) as db:
+        changed = db.execute("UPDATE users SET disabled_at = ?, updated_at = ? WHERE id = ?",
+                             (_now() if disabled else None, _now(), user_id)).rowcount == 1
+        if changed and disabled:
+            db.execute("DELETE FROM auth_sessions WHERE user_id = ?", (user_id,))
+    return changed
+
+
 def delete_user(data_dir: str, user_id: str) -> None:
     """Delete the account. Its sessions, account links, authenticator, recovery codes and
     chat threads go with it; what it stored outside users.db is the caller's to erase."""
@@ -329,12 +375,12 @@ def get_session_user(data_dir: str, raw_token: str) -> Optional[User]:
     with _conn(data_dir) as db:
         row = db.execute(
             "SELECT s.id as sid, s.expires_at, u.id, u.email, u.display_name, "
-            "       COALESCE(u.is_demo, 0) as is_demo, u.demo_expires_at "
+            "       COALESCE(u.is_demo, 0) as is_demo, u.demo_expires_at, u.disabled_at "
             "FROM auth_sessions s JOIN users u ON u.id = s.user_id "
             "WHERE s.token_hash = ?",
             (token_hash,),
         ).fetchone()
-        if row is None or row["expires_at"] <= now:
+        if row is None or row["expires_at"] <= now or row["disabled_at"]:
             return None
         if not row["is_demo"]:
             verified = db.execute("SELECT email_verified FROM account_security WHERE user_id = ?", (row["id"],)).fetchone()

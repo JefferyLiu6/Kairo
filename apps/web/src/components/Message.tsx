@@ -1,3 +1,4 @@
+import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Message as MessageType } from "../types";
@@ -8,7 +9,49 @@ type Props = {
   message: MessageType;
   onAction?: (text: string) => void;
   onSpeak?: (text: string) => void;
+  /** Sends this reply to the Kairo team as wrong, with a note. Left out where a reply cannot be reported. */
+  onReport?: (note: string) => Promise<void>;
 };
+
+/** "Report this reply": says what it sends before it sends anything, and takes an optional note. */
+function ReportReply({ onReport }: { onReport: (note: string) => Promise<void> }) {
+  const [state, setState] = useState<"closed" | "open" | "sending" | "sent">("closed");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+
+  if (state === "sent") return <p className="msg-report-done" role="status">Sent to the Kairo team. Thank you.</p>;
+  if (state === "closed") {
+    return <button type="button" className="msg-report-btn" onClick={() => setState("open")}>Report this reply</button>;
+  }
+
+  async function send() {
+    setState("sending"); setError("");
+    try {
+      await onReport(note.trim());
+      setState("sent");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send it. Try again.");
+      setState("open");
+    }
+  }
+
+  return (
+    <div className="msg-report">
+      <p>This sends your message, this reply and your note to the Kairo team, so they can see what went wrong.
+        Nothing else from your account is sent.</p>
+      <label>What was wrong? (optional)
+        <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)}
+          disabled={state === "sending"} /></label>
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      <div className="msg-report-actions">
+        <button type="button" className="msg-report-send" disabled={state === "sending"} onClick={() => void send()}>
+          {state === "sending" ? "Sending…" : "Send report"}</button>
+        <button type="button" className="msg-report-btn" disabled={state === "sending"}
+          onClick={() => { setState("closed"); setError(""); }}>Cancel</button>
+      </div>
+    </div>
+  );
+}
 
 function PmIcon() {
   return (
@@ -25,7 +68,7 @@ function PmIcon() {
   );
 }
 
-export function Message({ message, onAction, onSpeak }: Props) {
+export function Message({ message, onAction, onSpeak, onReport }: Props) {
   const isUser = message.role === "user";
 
   const approval = !isUser && !message.streaming
@@ -101,6 +144,7 @@ export function Message({ message, onAction, onSpeak }: Props) {
           </>
         )}
       </div>
+      {!isUser && !message.streaming && message.content && onReport && <ReportReply onReport={onReport} />}
     </div>
   );
 }

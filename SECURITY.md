@@ -330,11 +330,42 @@ logged is also bounded in how long it stays.
   request, failed chat turn and model call: a time, a route pattern or model
   name, a status, a duration and token counts. It holds no user id, address or
   text, and rows are deleted after 30 days.
-- **The operations page** (`/admin`, served by `/ops/stats`) is for admins: a
-  signed-in, non-demo account whose email is in `ADMIN_EMAILS`. A signed-in
-  account's email is verified, so nobody can become an admin by registering a
-  listed address they do not control. Everyone else gets 403. The web app hides
-  the page from non-admins, and the route checks again.
+- **The operations page** (`/admin`, served by the `/ops/` routes) is for
+  admins: a signed-in, non-demo account whose email is in `ADMIN_EMAILS` and that
+  has two-step sign-in on. A signed-in account's email is verified, so nobody can
+  become an admin by registering a listed address they do not control, and with
+  two-step sign-in on, every session the account has was opened with the second
+  factor, so a stolen password alone opens nothing there. Everyone else gets 403.
+  The web app hides the page from non-admins, and each route checks again.
+- **What an admin can do there** (`kairo/api/admin.py`):
+  - turn new accounts, the demo or chat off and back on, without a deploy;
+  - find one account by its exact email and see how it stands: name, when it was
+    created and last used, whether it is verified, disabled or has two-step
+    sign-in, credits and the number of chat threads. There is no list of accounts
+    to browse, and nothing an account stored is shown. The email is sent in the
+    request body, so it reaches no access log;
+  - disable an account, which signs it out everywhere and refuses its sign-in
+    until it is enabled again, and leaves what it stored alone;
+  - delete an account and everything stored for it, as its owner could. The
+    admin types the account's email again and gives their own password and second
+    factor, and attempts are limited to five in fifteen minutes;
+  - read the replies users reported as wrong (below) and mark them resolved.
+
+  An admin account cannot be disabled or deleted from the page. The account's
+  owner is emailed when it is disabled, enabled or deleted. An admin cannot
+  export an account's data or read anything it stored.
+- **The admin store** (`admin.db` in the data directory) holds the switches, the
+  record of admin actions and the reported replies.
+  - Every admin action is recorded, a look included: when, which admin, what, and
+    the id of the account, switch or report it was about. An account is recorded
+    by its id and never its email, so the record keeps no address after an
+    account is deleted. Rows are deleted after 365 days. The record is shown on
+    the page; nothing there can edit it.
+  - A reported reply is one a user chose to send with "Report this reply", after
+    being told what it sends: the message it answered, the reply, their note, and
+    their account id. It is in the account's export, it is erased when the
+    account is deleted, and it is deleted after 90 days. A user may send 20 an
+    hour (`FEEDBACK_RATE_LIMIT_HOURLY`).
 - **`/health/ready` and `/health/alerts` are public**, so that a monitor can read
   them. They say whether the account database opens, whether the disk has room,
   whether the model provider accepts the key, and how many requests, turns and

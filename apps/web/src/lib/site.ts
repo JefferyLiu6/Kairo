@@ -2,7 +2,7 @@
 export const CONTACT_EMAIL = "kairo.ai.personal@gmail.com";
 
 /** When the privacy policy and terms last changed. Update it with them. */
-export const POLICIES_UPDATED = "December 8, 2026";
+export const POLICIES_UPDATED = "December 9, 2026";
 
 /** What every way into Kairo says about the beta, in the same words. The privacy policy has the detail. */
 export const BETA_NOTICE =

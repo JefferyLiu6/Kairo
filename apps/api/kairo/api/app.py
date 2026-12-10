@@ -37,11 +37,13 @@ from kairo.storage.store import ScheduleData, get_upcoming_events, load_schedule
 from kairo.agents.approvals.flow import approve_pm_request, reject_pm_request
 from kairo.core.domain.session import normalize_pm_session_id
 from kairo.storage.user_store import User, consume_user_credit, init_users_db
-from kairo.api.auth import is_valid_csrf_token, require_user, router as auth_router
+from kairo.api.admin import router as admin_router
+from kairo.api.auth import is_valid_csrf_token, refuse_if_off, require_user, router as auth_router
 from kairo.api.health import router as health_router
 from kairo.api.ops import RecordRequests, router as ops_router
 from kairo.core.observability.errors import configure_error_tracking
-from kairo.storage import ops_store
+from kairo.core.observability.tracing import turn_metadata
+from kairo.storage import admin_store, ops_store
 
 _log = logging.getLogger(__name__)
 
@@ -103,6 +105,7 @@ app = FastAPI(
 app.include_router(auth_router)
 app.include_router(health_router)
 app.include_router(ops_router)
+app.include_router(admin_router)
 
 # ── CORS ──────────────────────────────────────────────────────────────────────
 # Credentials (cookies) must never be paired with a wildcard origin — the browser
@@ -172,7 +175,7 @@ async def _csrf_middleware(request: Request, call_next):
             if not is_valid_csrf_token(token, request):
                 return JSONResponse({"detail": "Invalid or missing CSRF token"}, status_code=403)
     response = await call_next(request)
-    if request.url.path.startswith(("/auth/", "/personal-manager/", "/orchestrator/")):
+    if request.url.path.startswith(("/auth/", "/personal-manager/", "/orchestrator/", "/ops/")):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -443,6 +446,7 @@ class GoogleCalendarEventPatchRequest(BaseModel):
 @app.post("/personal-manager/chat", response_model=PMChatResponse)
 def pm_chat(req: PMChatRequest, request: Request):
     user = require_user(request)
+    refuse_if_off("chat")
     _rate_limit(request, user)
     _consume_credit_or_402(user)
     thread_id = normalize_pm_session_id(req.session_id)
@@ -462,6 +466,7 @@ def pm_chat(req: PMChatRequest, request: Request):
 @app.post("/personal-manager/stream")
 async def pm_stream(req: PMChatRequest, request: Request):
     user = require_user(request)
+    refuse_if_off("chat")
     _rate_limit(request, user)
     _consume_credit_or_402(user)
     thread_id = normalize_pm_session_id(req.session_id)
@@ -489,6 +494,7 @@ async def pm_stream(req: PMChatRequest, request: Request):
 @app.post("/orchestrator/stream")
 async def orchestrator_stream(req: PMChatRequest, request: Request):
     user = require_user(request)
+    refuse_if_off("chat")       # before a credit is spent
     _rate_limit(request, user)
     from kairo.agents.graph import astream_graph
     from kairo.agents.config import OrchestratorConfig
@@ -577,6 +583,32 @@ async def orchestrator_stream(req: PMChatRequest, request: Request):
 def _sse_response(lines) -> StreamingResponse:
     return StreamingResponse(lines, media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+class ReportTurnRequest(BaseModel):
+    session_id: str = Field(default="default", max_length=200)
+    message: str = Field(default="", max_length=4000)      # what the user said
+    reply: str = Field(min_length=1, max_length=8000)       # the reply they are reporting
+    note: str = Field(default="", max_length=1000)          # what was wrong with it, if they say
+
+
+@app.post("/personal-manager/feedback", status_code=201)
+def report_turn(body: ReportTurnRequest, request: Request) -> dict:
+    """Send one reply to the Kairo team as wrong: the message, the reply and the user's note.
+
+    It is the user's choice each time, and the page says what is sent before they send it. The
+    report is kept with the `session` value the thread's traces carry, so an admin can find the
+    turn in LangSmith."""
+    user = require_user(request)
+    enforce_rate_limit(_service_data_dir(), [user_bucket(user.id, "feedback_user")],
+                       [RateLimitRule(env_limit("FEEDBACK_RATE_LIMIT_HOURLY", 20), 3600, "feedback/hour")],
+                       detail="Too many reports. Please try again later.")
+    from kairo.agents.config import OrchestratorConfig
+    thread_id = normalize_pm_session_id(body.session_id)
+    trace_session = turn_metadata(OrchestratorConfig(session_id=thread_id, user_id=user.id)).get("session", "")
+    entry = admin_store.add_feedback(_service_data_dir(), user.id, thread_id, body.message.strip(),
+                                     body.reply.strip(), body.note.strip(), trace_session)
+    return {"id": entry.id}
 
 
 @app.get("/personal-manager/sessions")

@@ -17,7 +17,7 @@ import { OpsPage } from "./pages/OpsPage";
 import { AuthPage } from "./pages/AuthPage";
 import { PrivacyPage, TermsPage } from "./pages/LegalPage";
 import { BETA_NOTICE } from "./lib/site";
-import { streamChat, fetchSession } from "./api";
+import { streamChat, fetchSession, reportTurn } from "./api";
 import { useSpeech } from "./hooks/useSpeech";
 import { nextCreditRefill, outOfCreditsMessage } from "./lib/credits";
 import type { Message, Mode } from "./types";
@@ -322,6 +322,7 @@ function MainApp() {
                 onAction={busy ? undefined : handleAction}
                 onSpeak={speech.speakDirect}
                 onShowTrace={() => setTraceOpen(true)}
+                onReport={async (asked, reply, note) => { await reportTurn(sessionIdRef.current, asked, reply, note); }}
               />
               <InputBar
                 mode={mode}

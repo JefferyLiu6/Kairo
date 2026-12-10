@@ -65,9 +65,19 @@ type Props = {
   onSpeak?: (text: string) => void;
   /** Opens the decision trace. A demo visitor is pointed to it after Kairo's first reply. */
   onShowTrace?: () => void;
+  /** Reports a reply as wrong: the message it answered, the reply, and the user's note. */
+  onReport?: (message: string, reply: string, note: string) => Promise<void>;
 };
 
-export function ChatWindow({ messages, agentActivity, progressSteps, onStopAgent, onAction, onSpeak, onShowTrace }: Props) {
+/** What the user said that the reply at `index` answered: the nearest message of theirs before it. */
+function askedBefore(messages: MessageType[], index: number): string {
+  for (let i = index - 1; i >= 0; i -= 1) {
+    if (messages[i].role === "user") return messages[i].content;
+  }
+  return "";
+}
+
+export function ChatWindow({ messages, agentActivity, progressSteps, onStopAgent, onAction, onSpeak, onShowTrace, onReport }: Props) {
   const { user } = useAuth();
   const scrollRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
@@ -119,9 +129,10 @@ export function ChatWindow({ messages, agentActivity, progressSteps, onStopAgent
         <KairoEmptyState onAction={onAction} />
       ) : (
         <div className="messages-list">
-          {messages.map((msg) => (
+          {messages.map((msg, index) => (
             <Fragment key={msg.id}>
-              <Message message={msg} onAction={onAction} onSpeak={onSpeak} />
+              <Message message={msg} onAction={onAction} onSpeak={onSpeak}
+                onReport={onReport && ((note) => onReport(askedBefore(messages, index), msg.content, note))} />
               {msg.id === traceHintId && (
                 <button type="button" className="trace-hint" onClick={onShowTrace}>
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from kairo.storage import idempotency, identity
+from kairo.storage import admin_store, idempotency, identity
 from kairo.storage.calendar_store import list_calendar_accounts
 from kairo.storage.control_store import pm_db_path
 from kairo.storage.store import pm_dir
@@ -27,6 +27,7 @@ _README = """\
 Kairo data export
 
 account.json   Your account: email, name, when it was created, your chat threads.
+reported.json  Replies you reported as wrong: your message, Kairo's reply and your note.
 files/         Records Kairo keeps as files: your schedule, tasks, private notes
                and the profile of what it remembers about you.
 tables/        Records Kairo keeps in its database, one file per table: chat
@@ -48,6 +49,7 @@ def export_account(data_dir: str, user: User) -> bytes:
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("README.txt", _README)
         archive.writestr("account.json", _json(_account_record(data_dir, user)))
+        archive.writestr("reported.json", _json(admin_store.feedback_from(data_dir, user.id)))
         directory = Path(pm_dir(user.id, data_dir))
         if directory.is_dir():
             for path in sorted(directory.rglob("*")):
@@ -69,6 +71,7 @@ def erase_account_data(data_dir: str, user_id: str) -> None:
         for account in list_calendar_accounts(user_id, data_dir, provider="google"):
             service.disconnect_google_account(account.id)
     idempotency.forget_user(data_dir, user_id)
+    admin_store.forget_user(data_dir, user_id)
     directory = pm_dir(user_id, data_dir)
     if os.path.isdir(directory):
         shutil.rmtree(directory)

@@ -11,7 +11,6 @@ import time_machine
 
 import kairo.agents.graph as graph_module
 import kairo.api.app as app_module
-import kairo.api.auth as auth_module
 import kairo.storage.user_store as user_store
 from kairo.api.auth import is_admin
 from kairo.core.observability.model_calls import ModelCallRecorder
@@ -227,19 +226,7 @@ def test_an_admin_is_a_listed_email_and_never_a_demo_account(monkeypatch):
     assert not is_admin(user("someone@example.com")) and not is_admin(user("me@example.com", demo=True))
 
 
-def test_stats_are_for_admins_only(authed_client, monkeypatch):
-    assert authed_client.get("/ops/stats").status_code == 401            # not signed in
-
-    monkeypatch.setattr(auth_module, "require_user", lambda request: user("someone@example.com"))
-    monkeypatch.setenv("ADMIN_EMAILS", "me@example.com")
-    assert authed_client.get("/ops/stats").status_code == 403
-
-    monkeypatch.setattr(auth_module, "require_user", lambda request: user("me@example.com"))
-    response = authed_client.get("/ops/stats?days=3")
-    assert response.status_code == 200
-    body = response.json()
-    assert [day["turns"] for day in body["days"]] == [0, 0, 0] and body["alerts"] == [] and body["prices_set"] is False
-    assert authed_client.get("/ops/stats?days=400").status_code == 422
+# The route itself, and the two-step sign-in an admin needs, are covered in tests/api/test_admin.py.
 
 
 def test_the_alerts_route_answers_503_with_counts_only(authed_client):
