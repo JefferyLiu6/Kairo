@@ -11,7 +11,7 @@ from kairo.storage.admin_store import Admin
 from kairo.storage.store import load_todos
 from kairo.storage.user_store import init_users_db, set_reminders
 from kairo.tools import reminders
-from tests.graph.conftest import THURSDAY, USER, call, item, todos
+from tests.graph.conftest import THURSDAY, USER, call, item, seed, todos
 
 ADDED = "Added task: leave for the dentist — due Thu 12 Nov, 4 PM."
 DENTIST = "remind me at 4pm to leave for the dentist"
@@ -82,6 +82,55 @@ def test_a_task_with_no_due_time_and_one_that_is_checked_off_say_nothing_about_e
     task_id = next(t.id for t in load_todos(USER, chat.data_dir).items if t.title == "leave for the dentist")
     chat.model.append(call("complete_todo", task_id=task_id))
     assert chat("done leave for the dentist") == "Checked off: leave for the dentist."
+
+
+def moved(task_id, said, **fields):
+    """One change to a task, as update_todos takes it: what is not named stays as it is."""
+    return {"task_id": task_id, "new_title": None, "new_due_date": None, "new_due_time": None, "remove_due": False,
+            "said": said, **fields}
+
+
+def test_a_due_time_set_or_moved_on_a_task_that_is_on_the_list_says_the_same_about_email(chat, account):
+    with time_machine.travel(THURSDAY, tick=False):
+        set_reminders(chat.data_dir, account, True)
+    seed(chat, "call the bank", "post the letter")
+
+    chat.model.append(call("update_todos", changes=[
+        moved("t1", "call the bank due tomorrow at 9am", new_due_date="2026-11-13", new_due_time="09:00")]))
+    assert chat("set call the bank due tomorrow at 9am") == (
+        f"Updated task: call the bank — due Fri 13 Nov, 9 AM.\n{reminders.WILL_BE_SENT}")
+
+    chat.model.append(call("update_todos", changes=[
+        moved("t1", "call the bank to 5pm", new_due_time="17:00"),
+        moved("t2", "post the letter due tomorrow 5:30pm", new_due_date="2026-11-13", new_due_time="17:30")]))
+    reply = chat("move call the bank to 5pm and set post the letter due tomorrow 5:30pm")
+    assert reply.endswith(f"\n{reminders.WILL_BE_SENT_EACH}")
+    assert todos(chat) == [("call the bank", "2026-11-13T17:00:00", False),
+                           ("post the letter", "2026-11-13T17:30:00", False)]
+
+
+def test_a_task_that_is_reworded_or_loses_its_due_time_says_nothing_about_email(chat, account):
+    set_reminders(chat.data_dir, account, True)
+    dentist(chat)
+    chat(DENTIST)
+    task_id = next(t.id for t in load_todos(USER, chat.data_dir).items if t.title == "leave for the dentist")
+
+    chat.model.append(call("update_todos", changes=[
+        moved(task_id, "leave for the dentist to leave for the dentist on Bloor",
+              new_title="leave for the dentist on Bloor")]))
+    reply = chat("reword leave for the dentist to leave for the dentist on Bloor")
+    assert "Updated task" in reply and "email" not in reply
+
+    chat.model.append(call("update_todos", changes=[
+        moved(task_id, "leave for the dentist on Bloor due tomorrow", new_due_date="2026-11-13")]))
+    chat("make leave for the dentist on Bloor due tomorrow")
+    assert todos(chat) == [("leave for the dentist on Bloor", "2026-11-13T16:00:00", False)]   # a new day keeps the time
+
+    chat.model.append(call("update_todos", changes=[
+        moved(task_id, "take the deadline off leave for the dentist on Bloor", remove_due=True)]))
+    reply = chat("take the deadline off leave for the dentist on Bloor")
+    assert todos(chat) == [("leave for the dentist on Bloor", None, False)]
+    assert "Updated task" in reply and "email" not in reply
 
 
 def test_a_due_time_that_has_already_passed_is_not_promised_an_email(chat, account):

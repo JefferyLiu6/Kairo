@@ -18,7 +18,7 @@ from kairo.api import account_mail as mail
 from kairo.api.app import app
 from kairo.storage import admin_store, identity, reminder_store
 from kairo.storage.admin_store import Admin
-from kairo.storage.store import TodoData, TodoItem, load_todos, save_todos, todo_complete
+from kairo.storage.store import TodoData, TodoItem, load_todos, save_todos, todo_complete, update_todo
 from kairo.storage.user_store import (create_demo_user, create_session, create_user, get_session_user,
                                       get_user_by_email, init_users_db, reminder_settings, set_account_disabled,
                                       set_reminders)
@@ -269,14 +269,51 @@ def test_a_task_finished_or_moved_before_its_reminder_goes_out_is_not_emailed(da
         run_pass(data_dir, at(16, 0, 10))
 
     todo_complete(finished.id, user.id, data_dir)
-    todos = load_todos(user.id, data_dir)
-    next(item for item in todos.items if item.id == moved.id).due = "2026-11-12T18:00:00"
-    save_todos(todos, user.id, data_dir)
+    update_todo(moved.id, user.id, data_dir, due="2026-11-12T18:00:00")
 
     assert run_pass(data_dir, at(16, 1)).dropped == 2
     assert account_mail == []
     assert run_pass(data_dir, at(18, 0, 10)).sent == 1             # at its new time
     assert "Due Thu 12 Nov, 6 PM" in account_mail[0][2]
+
+
+def test_a_reminder_follows_the_due_time_the_task_has_now(data_dir, account_mail):
+    """A task's due time can be changed after it was added (update_todos): moved, or taken off."""
+    user = person(data_dir)
+    later = task(data_dir, user, "moved later", "2026-11-12T16:00:00")
+    sooner = task(data_dir, user, "moved sooner", "2026-11-12T20:00:00")
+    cleared = task(data_dir, user, "deadline taken off", "2026-11-12T16:00:00")
+    day_only = task(data_dir, user, "now due on a day", "2026-11-12T16:00:00")
+    run_pass(data_dir, at(15, 0))
+
+    update_todo(later.id, user.id, data_dir, due="2026-11-12T18:00:00")
+    update_todo(sooner.id, user.id, data_dir, due="2026-11-12T15:30:00")
+    update_todo(cleared.id, user.id, data_dir, clear_due=True)
+    update_todo(day_only.id, user.id, data_dir, due="2026-11-12")
+
+    assert run_pass(data_dir, at(15, 30, 10)).sent == 1
+    assert run_pass(data_dir, at(16, 0, 10)) == reminders.PassResult()     # nothing at the old time
+    assert run_pass(data_dir, at(18, 0, 10)).sent == 1
+    assert run_pass(data_dir, at(20, 0, 10)) == reminders.PassResult()
+    assert [subject for _to, subject, _body in account_mail] == ["Reminder: moved sooner", "Reminder: moved later"]
+    assert outcomes(data_dir, user) == [("15:30", "sent"), ("18:00", "sent")]
+
+
+def test_a_task_moved_after_its_reminder_went_out_gets_one_at_its_new_time(data_dir, account_mail):
+    user = person(data_dir)
+    postponed = task(data_dir, user, "call the bank", "2026-11-12T16:00:00")
+    assert run_pass(data_dir, at(16, 0, 10)).sent == 1
+
+    update_todo(postponed.id, user.id, data_dir, title="call the bank about the card", due="2026-11-13T09:00:00")
+    assert run_pass(data_dir, at(16, 1)) == reminders.PassResult()
+    assert run_pass(data_dir, at(9, 0, 10, day=13)).sent == 1
+    assert account_mail[1][1] == "Reminder: call the bank about the card"
+    assert "Due Fri 13 Nov, 9 AM" in account_mail[1][2]
+
+    # Moved to a time that has already gone by: it did not come due since the account was last looked at.
+    update_todo(postponed.id, user.id, data_dir, due="2026-11-13T08:00:00")
+    assert run_pass(data_dir, at(9, 1, day=13)) == reminders.PassResult()
+    assert len(account_mail) == 2
 
 
 def test_a_disabled_account_an_unverified_one_and_a_demo_are_sent_nothing(data_dir, account_mail):

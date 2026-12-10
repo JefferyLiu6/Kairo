@@ -156,8 +156,9 @@ What holds for every turn:
   Approval prompts, unconfirmed writes and refused messages are sent as
   written. The user reads the rewording; turn memory keeps the draft, so
   wording cannot change a later decision. `KAIRO_VOICE=off` turns it off.
-- **A reply says whether a reminder email will come.** When a turn stores a
-  task with a due time, `respond` adds one line from the account's setting
+- **A reply says whether a reminder email will come.** When a turn adds a task
+  with a due time, or sets or moves one on a task that is on the list, `respond`
+  adds one line from the account's setting
   (`kairo/tools/reminders.py`): an email will be sent, or reminder emails are
   off and none will. The voice model is not shown that line, and it is sent as
   written. The emails are sent by a loop in the API process
@@ -268,8 +269,11 @@ item without one is checked against the whole message, as a single item is.
 
 **A reminder for one time is a task; one that repeats is an event.** "Remind me
 at 4pm to leave for the dentist" is `add_todos` with a due time, and the
-coordinator keeps it. Kairo sends no notifications: the reminder is the task
-and its due time on the list.
+coordinator keeps it. The reminder is the task and its due time on the list,
+and an email when that time comes if the account has turned reminder emails on
+(they are off until it does). The email follows the due time the task has when
+it comes: one moved with `update_todos` is emailed at its new time, and one
+whose deadline was taken off is not emailed.
 
 ### The assistant agent
 
