@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import sqlite3
 import time
 import zipfile
 
@@ -14,7 +15,7 @@ from fastapi.testclient import TestClient
 import kairo.agents.graph as graph_module
 from kairo.api import account_data
 from kairo.api.app import app
-from kairo.api.auth import ADMIN_NEEDS_MFA
+from kairo.api.auth import ADMIN_NEEDS_MFA, AcceptInviteRequest
 from kairo.core.observability.tracing import turn_metadata
 from kairo.agents.config import OrchestratorConfig
 from kairo.storage import admin_store, identity
@@ -139,7 +140,7 @@ def test_an_account_is_found_by_its_exact_email_and_shows_how_it_stands(client):
     assert (record["email_verified"], record["mfa_enabled"], record["is_admin"], record["is_demo"]) == (True, False, False, False)
     assert (record["disabled_at"], record["threads"], record["last_seen_at"]) == (None, 1, None)
     assert set(record) == {"id", "email", "display_name", "created_at", "is_demo", "disabled_at", "credits_remaining",
-                           "last_seen_at", "threads", "email_verified", "mfa_enabled", "is_admin"}
+                           "last_seen_at", "threads", "is_beta", "email_verified", "mfa_enabled", "is_admin"}
 
 
 def test_a_disabled_account_is_signed_out_and_cannot_sign_in_until_it_is_enabled(client):
@@ -295,3 +296,150 @@ def test_reports_older_than_the_retention_are_deleted_when_a_new_one_arrives(tmp
     with time_machine.travel(start + timedelta(days=admin_store.FEEDBACK_RETENTION_DAYS + 1), tick=False):
         admin_store.add_feedback(str(tmp_path), "u1", "s", "new", "reply", "", "hash")
     assert [entry.message for entry in admin_store.list_feedback(str(tmp_path))] == ["new"]
+
+
+# ── Beta testers and invitations ──────────────────────────────────────────────
+
+NEW = "newcomer@example.com"
+AcceptFields = set(AcceptInviteRequest.model_fields)
+
+
+def invited(client, email: str = NEW) -> dict:
+    sent = post(client, "/ops/invites", {"email": email})
+    assert sent.status_code == 200, sent.text
+    return sent.json()
+
+
+def token_of(link: str) -> str:
+    return re.search(r"/invite#token=([A-Za-z0-9_-]+)$", link)[1]
+
+
+def accept(visitor, token: str, **changed):
+    return visitor.post("/auth/invite/accept", json={"token": token, "display_name": "Newcomer", "password": PASSWORD,
+                                                     **changed})
+
+
+def test_an_invitation_is_emailed_and_makes_a_verified_beta_tester_who_is_signed_in(client):
+    admin(client)
+    made = invited(client, " Newcomer@Example.com ")
+    assert (made["status"], made["emailed"], made["invite"]["email"], made["invite"]["created_by"]) == ("invited", True, NEW, ADMIN)
+    (to, subject, body), = [mail for mail in client.mail if mail[1] == "You're invited to try Kairo"]
+    assert to == NEW and made["link"] in body and "recorded in full" in body
+    assert [one["email"] for one in client.get("/ops/invites").json()["invites"]] == [NEW]
+
+    with TestClient(app) as visitor:
+        assert visitor.post("/auth/invite/look", json={"token": token_of(made["link"])}).json() == {"email": NEW}
+        joined = accept(visitor, token_of(made["link"]))
+        assert joined.status_code == 200, joined.text
+        me = visitor.get("/auth/me").json()                         # signed in, with no verification email in between
+        assert (me["email"], me["display_name"], me["is_beta"], me["credits_remaining"]) == (NEW, "Newcomer", True, 100)
+        assert not [mail for mail in client.mail if mail[0] == NEW and mail[1].startswith("Verify")]
+
+        visitor.post("/auth/logout", headers={"X-CSRF-Token": visitor.get("/auth/csrf").json()["csrf_token"]})
+        assert sign_in(visitor, NEW).status_code == 200             # the password they chose signs them in again
+    assert client.get("/ops/invites").json()["invites"] == []       # used up
+    record = found(client, NEW)
+    assert (record["is_beta"], record["email_verified"]) == (True, True)
+
+
+def test_an_invitation_works_once_and_only_for_the_address_it_names(client):
+    admin(client)
+    token = token_of(invited(client)["link"])
+    with TestClient(app) as visitor:
+        refused = accept(visitor, token, password="short")
+        assert refused.status_code == 422                           # and the invitation is still good
+        assert "email" not in AcceptFields                          # the visitor cannot choose the address
+        assert accept(visitor, token, email="someone-else@example.com").status_code == 200
+        assert visitor.get("/auth/me").json()["email"] == NEW
+    with TestClient(app) as second:
+        for path in ("/auth/invite/look", "/auth/invite/accept"):
+            again = second.post(path, json={"token": token, "display_name": "Again", "password": PASSWORD})
+            assert again.status_code == 400 and "no longer valid" in again.json()["detail"]
+        assert second.post("/auth/invite/look", json={"token": "x" * 43}).status_code == 400
+
+
+def test_an_invitation_can_be_withdrawn_or_replaced_and_expires(client, monkeypatch):
+    import time_machine
+    from datetime import datetime, timedelta, timezone
+
+    admin(client)
+    first = invited(client)
+    second = invited(client)                                        # the same address again: the first link dies
+    assert len(client.get("/ops/invites").json()["invites"]) == 1
+    with TestClient(app) as visitor:
+        assert visitor.post("/auth/invite/look", json={"token": token_of(first["link"])}).status_code == 400
+        assert visitor.post("/auth/invite/look", json={"token": token_of(second["link"])}).status_code == 200
+
+        assert post(client, f"/ops/invites/{second['invite']['id']}/revoke").status_code == 200
+        assert post(client, f"/ops/invites/{second['invite']['id']}/revoke").status_code == 404
+        assert accept(visitor, token_of(second["link"])).status_code == 400
+
+        third = invited(client)
+        with time_machine.travel(datetime.now(timezone.utc) + timedelta(days=8), tick=False):
+            assert accept(visitor, token_of(third["link"])).status_code == 400
+    assert get_user_by_email(client.data_dir, NEW) is None
+
+
+def test_an_invitation_still_works_while_sign_ups_are_switched_off(client):
+    admin(client)
+    post(client, "/ops/switches/signups", {"off": True})
+    token = token_of(invited(client)["link"])
+    with TestClient(app) as visitor:
+        assert visitor.post("/auth/signup", json={"email": "walk-in@example.com", "password": PASSWORD,
+                                                  "display_name": "Walk-in"}).status_code == 503
+        assert accept(visitor, token).status_code == 200
+
+
+def test_inviting_an_address_that_has_an_account_makes_it_a_beta_tester(client):
+    person = account(client, PERSON)
+    admin(client)
+    made = invited(client, PERSON)
+    assert made["status"] == "made_beta" and made["account"]["is_beta"] is True and made["account"]["credits_remaining"] == 100
+    assert client.get("/ops/invites").json()["invites"] == [] and not [m for m in client.mail if "invited" in m[1]]
+
+    back = post(client, f"/ops/accounts/{person.id}/standard").json()["account"]
+    assert (back["is_beta"], back["credits_remaining"]) == (False, 25)
+    again = post(client, f"/ops/accounts/{person.id}/beta").json()["account"]
+    assert (again["is_beta"], again["credits_remaining"]) == (True, 100)
+    assert post(client, "/ops/accounts/nobody/beta").status_code == 404
+
+
+@pytest.mark.parametrize("email, clue", [
+    ("not-an-address", "does not look like an email"),
+    (ADMIN, "ADMIN_EMAILS"),                # an invited account is verified on the admin's word; an admin proves its own
+])
+def test_an_address_that_cannot_be_invited_is_refused(client, email, clue):
+    admin(client)
+    refused = post(client, "/ops/invites", {"email": email})
+    assert refused.status_code == 400 and clue in refused.json()["detail"]
+
+
+def test_invitations_are_for_admins_and_are_written_down_without_the_address(client):
+    account(client, PERSON)
+    sign_in(client, PERSON)
+    assert client.get("/ops/invites").status_code == 403 and post(client, "/ops/invites", {"email": NEW}).status_code == 403
+
+    admin(client)
+    made = invited(client)
+    post(client, f"/ops/invites/{made['invite']['id']}/revoke")
+    entries = log(client)
+    assert [(e["action"], e["target"], e["detail"]) for e in entries[:2]] == [
+        ("invite.revoke", made["invite"]["id"], ""), ("invite.create", made["invite"]["id"], "emailed")]
+    assert NEW not in json.dumps(entries)
+
+
+def test_a_beta_tester_gets_the_larger_allowance_each_day_and_the_settings_change_both(client, monkeypatch):
+    from kairo.storage.user_store import consume_user_credit, set_beta
+
+    person = account(client, PERSON)
+    assert consume_user_credit(client.data_dir, person.id) == 24
+    set_beta(client.data_dir, person.id, True)
+    assert consume_user_credit(client.data_dir, person.id) == 99
+
+    monkeypatch.setenv("BETA_DAILY_CREDITS", "40")
+    monkeypatch.setenv("USER_DAILY_CREDITS", "5")
+    with sqlite3.connect(f"{client.data_dir}/users.db") as db:
+        db.execute("UPDATE users SET credits_reset_on = '2020-01-01'")      # a new day
+    assert consume_user_credit(client.data_dir, person.id) == 39
+    set_beta(client.data_dir, person.id, False)
+    assert consume_user_credit(client.data_dir, person.id) == 4

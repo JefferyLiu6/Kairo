@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
-  deleteAccountAsAdmin, fetchAdminLog, fetchReports, fetchSwitches, findAccount, resolveReport,
-  setAccountDisabled, setSwitch,
+  createInvite, deleteAccountAsAdmin, fetchAdminLog, fetchInvites, fetchReports, fetchSwitches, findAccount,
+  resolveReport, revokeInvite, setAccountBeta, setAccountDisabled, setSwitch,
 } from "../api";
-import { logLine, switchTitle, when, type OpsAccount, type OpsLogEntry, type OpsReport, type OpsSwitch } from "../lib/ops";
+import {
+  logLine, switchTitle, when, type OpsAccount, type OpsInvite, type OpsLogEntry, type OpsReport, type OpsSwitch,
+} from "../lib/ops";
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : "Please try again.";
@@ -55,6 +57,80 @@ export function Switches({ onChanged }: { onChanged: () => void }) {
               {busy === one.name ? "Saving…" : one.off ? "Turn back on" : "Turn off…"}</button>}
       </li>
     ))}</ul>
+  </section>;
+}
+
+/** Invite someone to be a beta tester: a link that makes their account, already verified. */
+export function Invites({ onChanged }: { onChanged: () => void }) {
+  const [email, setEmail] = useState("");
+  const [invites, setInvites] = useState<OpsInvite[] | null>(null);
+  const [terms, setTerms] = useState({ days: 0, beta: 0, standard: 0 });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [link, setLink] = useState("");
+
+  const load = useCallback(() => {
+    fetchInvites()
+      .then((body) => {
+        setInvites(body.invites);
+        setTerms({ days: body.days, beta: body.beta_daily, standard: body.standard_daily });
+      })
+      .catch((err) => setError(message(err)));
+  }, []);
+  useEffect(load, [load]);
+
+  async function run(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true); setError(""); setNote(""); setLink("");
+    try { await action(); load(); onChanged(); }
+    catch (err) { setError(message(err)); }
+    finally { setBusy(false); }
+  }
+
+  function send(event: FormEvent) {
+    event.preventDefault();
+    const asked = email.trim();
+    void run(async () => {
+      const result = await createInvite(asked);
+      if (result.status === "made_beta") {
+        setNote(`${result.account.email} already had an account. It is now a beta tester.`);
+      } else {
+        setLink(result.link);
+        setNote(result.emailed
+          ? `Invitation emailed to ${result.invite.email}. You can also send them this link yourself:`
+          : `The invitation could not be emailed. Send ${result.invite.email} this link yourself:`);
+      }
+      setEmail("");
+    });
+  }
+
+  return <section className="ops-section" aria-labelledby="ops-invites">
+    <h2 className="ops-heading" id="ops-invites">Invite a beta tester</h2>
+    <p className="ops-note">The link makes an account with the address you type and no other, already verified, so
+      they choose a name and a password and are in.{terms.beta > 0 && ` A beta tester gets ${terms.beta} messages
+      a day; an ordinary account gets ${terms.standard}.`}{terms.days > 0 && ` A link works once and expires
+      after ${terms.days} days.`}</p>
+    <form className="ops-find" onSubmit={send}>
+      <label className="sr-only" htmlFor="ops-invite-email">Email to invite</label>
+      <input id="ops-invite-email" type="email" required maxLength={254} placeholder="tester@example.com"
+        autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} disabled={busy} />
+      <button className="ops-btn" disabled={busy || !email.trim()}>{busy ? "Working…" : "Invite"}</button>
+    </form>
+    {error && <p className="auth-error" role="alert">{error}</p>}
+    {note && <p className="auth-confirm" role="status">{note}</p>}
+    {link && <input className="ops-link" readOnly value={link} aria-label="Invitation link"
+      onFocus={(e) => e.target.select()} />}
+    {invites && invites.length > 0 && <ul className="ops-list">{invites.map((one) => (
+      <li key={one.id} className="ops-row">
+        <div><strong>{one.email}</strong>
+          <p className="ops-note">Invited {when(one.created_at)} by {one.created_by}. Expires {when(one.expires_at)}.</p>
+        </div>
+        <button type="button" className="ops-btn" disabled={busy}
+          onClick={() => void run(async () => { await revokeInvite(one.id); setNote(`The invitation to ${one.email} was withdrawn.`); })}>
+          Withdraw</button>
+      </li>
+    ))}</ul>}
   </section>;
 }
 
@@ -136,7 +212,8 @@ export function Accounts({ onChanged }: { onChanged: () => void }) {
         <div><dt>Last seen</dt><dd>{account.last_seen_at ? when(account.last_seen_at) : "Signed out everywhere"}</dd></div>
         <div><dt>Email verified</dt><dd>{account.email_verified ? "Yes" : "No"}</dd></div>
         <div><dt>Two-step sign-in</dt><dd>{account.mfa_enabled ? "On" : "Off"}</dd></div>
-        <div><dt>Credits left today</dt><dd>{account.credits_remaining}</dd></div>
+        <div><dt>Messages left today</dt><dd>{account.credits_remaining}</dd></div>
+        <div><dt>Beta tester</dt><dd>{account.is_beta ? "Yes" : "No"}</dd></div>
         <div><dt>Chat threads</dt><dd>{account.threads}</dd></div>
         <div><dt>Account id</dt><dd><code>{account.id}</code></dd></div>
       </dl>
@@ -169,6 +246,13 @@ export function Accounts({ onChanged }: { onChanged: () => void }) {
                 <button type="button" className="ops-btn" disabled={busy}
                   onClick={() => (account.disabled_at ? toggle(account) : setDisabling(true))}>
                   {account.disabled_at ? "Enable account" : "Disable account…"}</button>
+                {!account.is_demo && <button type="button" className="ops-btn" disabled={busy}
+                  onClick={() => void run(async () => {
+                    const changed = await setAccountBeta(account.id, !account.is_beta);
+                    setAccount(changed);
+                    setNote(changed.is_beta ? "Now a beta tester, with the larger daily allowance."
+                      : "An ordinary account again.");
+                  })}>{account.is_beta ? "Make an ordinary account" : "Make a beta tester"}</button>}
                 <button type="button" className="ops-btn ops-btn-danger" disabled={busy}
                   onClick={() => { setDeleting(true); setNote(""); setError(""); }}>Delete account…</button>
               </div>}

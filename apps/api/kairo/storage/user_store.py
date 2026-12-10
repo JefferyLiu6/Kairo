@@ -17,6 +17,7 @@ class User:
     display_name: str
     is_demo: bool = False
     credits_remaining: int = 0
+    is_beta: bool = False
 
 
 @dataclass
@@ -61,7 +62,8 @@ CREATE TABLE IF NOT EXISTS users (
     credits_reset_on TEXT,
     disabled_at     TEXT,           -- set while an admin has the account disabled
     timezone        TEXT,           -- the IANA zone the account's browser last reported
-    reminders_on_at TEXT            -- when reminder emails were turned on; NULL while they are off
+    reminders_on_at TEXT,           -- when reminder emails were turned on; NULL while they are off
+    is_beta         INTEGER NOT NULL DEFAULT 0   -- a beta tester: invited by an admin, with the larger daily allowance
 );
 
 CREATE TABLE IF NOT EXISTS auth_sessions (
@@ -84,6 +86,15 @@ CREATE TABLE IF NOT EXISTS chat_threads (
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_token_hash ON auth_sessions(token_hash);
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_user_id    ON auth_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_chat_threads_user_id     ON chat_threads(user_id);
+
+CREATE TABLE IF NOT EXISTS invites (
+    id         TEXT PRIMARY KEY,        -- what the admin log and a revoke name it by
+    email      TEXT UNIQUE NOT NULL,    -- who it is for: the account it makes has this address and no other
+    token_hash TEXT UNIQUE NOT NULL,    -- the link's token is never stored
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    created_by TEXT NOT NULL            -- the admin's email
+);
 """
 
 
@@ -101,6 +112,7 @@ def init_users_db(data_dir: str) -> None:
         "ALTER TABLE users ADD COLUMN disabled_at TEXT",
         "ALTER TABLE users ADD COLUMN timezone TEXT",
         "ALTER TABLE users ADD COLUMN reminders_on_at TEXT",
+        "ALTER TABLE users ADD COLUMN is_beta INTEGER NOT NULL DEFAULT 0",
     ):
         try:
             conn.execute(stmt)
@@ -138,16 +150,27 @@ def _hash_token(raw: str) -> str:
 
 
 DEMO_INITIAL_CREDITS = 12
-DEFAULT_USER_DAILY_CREDITS = 10
+DEFAULT_USER_DAILY_CREDITS = 25
+DEFAULT_BETA_DAILY_CREDITS = 100
+
+
+def _daily(setting: str, default: int) -> int:
+    raw = os.environ.get(setting, "").strip()
+    try:
+        return max(0, int(raw)) if raw else default
+    except ValueError:
+        return default
 
 
 def user_daily_credits() -> int:
     """Chat turns a registered account gets each UTC day (USER_DAILY_CREDITS)."""
-    raw = os.environ.get("USER_DAILY_CREDITS", "").strip()
-    try:
-        return max(0, int(raw)) if raw else DEFAULT_USER_DAILY_CREDITS
-    except ValueError:
-        return DEFAULT_USER_DAILY_CREDITS
+    return _daily("USER_DAILY_CREDITS", DEFAULT_USER_DAILY_CREDITS)
+
+
+def beta_daily_credits() -> int:
+    """Chat turns a beta tester gets each UTC day (BETA_DAILY_CREDITS): an account an admin invited
+    or marked as one."""
+    return _daily("BETA_DAILY_CREDITS", DEFAULT_BETA_DAILY_CREDITS)
 
 
 def _today() -> str:
@@ -162,9 +185,10 @@ def _refill_daily_credits(db: sqlite3.Connection, user_id: str) -> None:
     """
     today = _today()
     db.execute(
-        "UPDATE users SET credits_remaining = ?, credits_reset_on = ? "
+        "UPDATE users SET credits_remaining = CASE WHEN COALESCE(is_beta, 0) = 1 THEN ? ELSE ? END, "
+        "credits_reset_on = ? "
         "WHERE id = ? AND is_demo = 0 AND (credits_reset_on IS NULL OR credits_reset_on < ?)",
-        (user_daily_credits(), today, user_id, today),
+        (beta_daily_credits(), user_daily_credits(), today, user_id, today),
     )
 
 
@@ -273,6 +297,7 @@ class AccountRecord:
     credits_remaining: int
     last_seen_at: Optional[str]     # the latest use of any live session; None when signed out everywhere
     threads: int
+    is_beta: bool                   # a beta tester, with the larger daily allowance
 
 
 def account_record(data_dir: str, *, email: str = "", user_id: str = "") -> Optional[AccountRecord]:
@@ -281,7 +306,7 @@ def account_record(data_dir: str, *, email: str = "", user_id: str = "") -> Opti
     with _conn(data_dir) as db:
         row = db.execute(
             "SELECT u.id, u.email, u.display_name, u.created_at, COALESCE(u.is_demo, 0) AS is_demo, u.disabled_at, "
-            "       COALESCE(u.credits_remaining, 0) AS credits_remaining, "
+            "       COALESCE(u.credits_remaining, 0) AS credits_remaining, COALESCE(u.is_beta, 0) AS is_beta, "
             "       (SELECT MAX(last_seen_at) FROM auth_sessions WHERE user_id = u.id) AS last_seen_at, "
             "       (SELECT COUNT(*) FROM chat_threads WHERE user_id = u.id) AS threads "
             f"FROM users u WHERE u.{column} = ?", (value,),
@@ -291,7 +316,7 @@ def account_record(data_dir: str, *, email: str = "", user_id: str = "") -> Opti
     return AccountRecord(id=row["id"], email=row["email"], display_name=row["display_name"],
                          created_at=row["created_at"], is_demo=bool(row["is_demo"]), disabled_at=row["disabled_at"],
                          credits_remaining=int(row["credits_remaining"]), last_seen_at=row["last_seen_at"],
-                         threads=int(row["threads"]))
+                         threads=int(row["threads"]), is_beta=bool(row["is_beta"]))
 
 
 def set_account_disabled(data_dir: str, user_id: str, disabled: bool) -> bool:
@@ -363,6 +388,104 @@ def accounts_to_remind(data_dir: str) -> list[ReminderAccount]:
             "ORDER BY u.id").fetchall()
     return [ReminderAccount(id=row["id"], email=row["email"], on_since=datetime.fromisoformat(row["reminders_on_at"]),
                             timezone=row["timezone"]) for row in rows]
+
+
+def set_beta(data_dir: str, user_id: str, beta: bool) -> bool:
+    """Make an account a beta tester, or an ordinary account again. Its messages for today follow at
+    once: a new tester is topped up to the tester's allowance, and one who stops being a tester keeps
+    no more than the ordinary one. False if there is no such account, or it is a demo."""
+    with _conn(data_dir) as db:
+        changed = db.execute("UPDATE users SET is_beta = ?, updated_at = ? WHERE id = ? AND COALESCE(is_demo, 0) = 0",
+                             (int(beta), _now(), user_id)).rowcount == 1
+        if changed and beta:
+            db.execute("UPDATE users SET credits_remaining = MAX(credits_remaining, ?) WHERE id = ?",
+                       (beta_daily_credits(), user_id))
+        elif changed:
+            db.execute("UPDATE users SET credits_remaining = MIN(credits_remaining, ?) WHERE id = ?",
+                       (user_daily_credits(), user_id))
+    return changed
+
+
+# ── Invitations ───────────────────────────────────────────────────────────────
+# An admin invites one email address. The link makes an account with that address and no other,
+# already verified and a beta tester, so the person invited sets a name and a password and is in.
+# The address is the admin's word, not the visitor's: a link cannot be used to take an address its
+# holder was not given.
+
+INVITE_DAYS = 7
+
+
+@dataclass(frozen=True)
+class Invite:
+    id: str
+    email: str
+    created_at: str
+    expires_at: str
+    created_by: str
+
+
+def create_invite(data_dir: str, email: str, created_by: str) -> tuple[Invite, str]:
+    """Invite this address, and return the invitation with the token for its link. The token is
+    returned once and only its hash is kept. An earlier invitation to the same address is replaced,
+    so its link stops working."""
+    token = secrets.token_urlsafe(32)
+    now = datetime.now(timezone.utc)
+    invite = Invite(id=secrets.token_hex(6), email=email.lower().strip(), created_at=now.isoformat(),
+                    expires_at=(now + timedelta(days=INVITE_DAYS)).isoformat(), created_by=created_by)
+    with _conn(data_dir) as db:
+        db.execute("DELETE FROM invites WHERE email = ? OR expires_at <= ?", (invite.email, now.isoformat()))
+        db.execute("INSERT INTO invites VALUES (?, ?, ?, ?, ?, ?)",
+                   (invite.id, invite.email, _hash_token(token), invite.created_at, invite.expires_at, invite.created_by))
+    return invite, token
+
+
+def pending_invites(data_dir: str) -> list[Invite]:
+    """Invitations that can still be accepted, newest first. Expired ones are deleted on the way."""
+    with _conn(data_dir) as db:
+        db.execute("DELETE FROM invites WHERE expires_at <= ?", (_now(),))
+        rows = db.execute("SELECT id, email, created_at, expires_at, created_by FROM invites "
+                          "ORDER BY created_at DESC").fetchall()
+    return [Invite(**dict(row)) for row in rows]
+
+
+def revoke_invite(data_dir: str, invite_id: str) -> bool:
+    """Withdraw an invitation, so its link stops working. False if there is none with this id."""
+    with _conn(data_dir) as db:
+        return db.execute("DELETE FROM invites WHERE id = ?", (invite_id,)).rowcount == 1
+
+
+def invited_email(data_dir: str, token: str) -> Optional[str]:
+    """The address this invitation link is for; None if the link is unknown, used, withdrawn or expired."""
+    with _conn(data_dir) as db:
+        row = db.execute("SELECT email FROM invites WHERE token_hash = ? AND expires_at > ?",
+                         (_hash_token(token), _now())).fetchone()
+    return row["email"] if row else None
+
+
+def accept_invite(data_dir: str, token: str, display_name: str, password: str) -> Optional[User]:
+    """Make the account an invitation is for: its email already verified, a beta tester, with the
+    tester's messages for today. The invitation is used up in the same step. None if the link is no
+    longer good or the address has an account by now."""
+    from argon2 import PasswordHasher
+    password_hash = PasswordHasher().hash(password)       # slow by design: before the database is locked
+    uid, now, credits = _new_id(), _now(), beta_daily_credits()
+    with _conn(data_dir) as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT email FROM invites WHERE token_hash = ? AND expires_at > ?",
+                         (_hash_token(token), now)).fetchone()
+        if row is None:
+            return None
+        email = row["email"]
+        db.execute("DELETE FROM invites WHERE email = ?", (email,))
+        try:
+            db.execute(
+                "INSERT INTO users (id, email, password_hash, display_name, created_at, updated_at, "
+                "credits_remaining, credits_reset_on, is_beta) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
+                (uid, email, password_hash, display_name, now, now, credits, _today()))
+        except sqlite3.IntegrityError:
+            return None         # the address signed up on its own in the meantime
+        db.execute("INSERT INTO account_security(user_id, email_verified) VALUES (?, 1)", (uid,))
+    return User(id=uid, email=email, display_name=display_name, credits_remaining=credits, is_beta=True)
 
 
 def delete_user(data_dir: str, user_id: str) -> None:
@@ -443,7 +566,8 @@ def get_session_user(data_dir: str, raw_token: str, zone: Optional[str] = None) 
     with _conn(data_dir) as db:
         row = db.execute(
             "SELECT s.id as sid, s.expires_at, u.id, u.email, u.display_name, "
-            "       COALESCE(u.is_demo, 0) as is_demo, u.demo_expires_at, u.disabled_at "
+            "       COALESCE(u.is_demo, 0) as is_demo, u.demo_expires_at, u.disabled_at, "
+            "       COALESCE(u.is_beta, 0) as is_beta "
             "FROM auth_sessions s JOIN users u ON u.id = s.user_id "
             "WHERE s.token_hash = ?",
             (token_hash,),
@@ -470,7 +594,7 @@ def get_session_user(data_dir: str, raw_token: str, zone: Optional[str] = None) 
         ).fetchone()[0]
     return User(
         id=row["id"], email=row["email"], display_name=row["display_name"],
-        is_demo=bool(row["is_demo"]), credits_remaining=int(credits),
+        is_demo=bool(row["is_demo"]), credits_remaining=int(credits), is_beta=bool(row["is_beta"]),
     )
 
 

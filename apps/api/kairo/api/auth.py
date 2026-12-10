@@ -19,7 +19,9 @@ from kairo.api.rate_limit import RateLimitRule, bucket, email_bucket, enforce_ra
 from kairo.storage import admin_store, identity
 from kairo.api import account_data
 from kairo.api import account_mail as mail
-from kairo.storage.user_store import User, create_demo_user, create_user, delete_expired_demo_users, delete_session, delete_user, get_session_user, init_users_db
+from kairo.storage.user_store import (User, accept_invite, create_demo_user, create_session, create_user,
+                                      delete_expired_demo_users, delete_session, delete_user, get_session_user,
+                                      init_users_db, invited_email)
 
 _log = logging.getLogger(__name__)
 
@@ -220,6 +222,12 @@ class UserResponse(BaseModel):
     is_demo: bool = False
     credits_remaining: int = 0
     is_admin: bool = False
+    is_beta: bool = False
+
+
+def is_email(value: str) -> bool:
+    """Whether this reads as an email address, by the same rule sign-up uses."""
+    return bool(_EMAIL_RE.match(value.strip()))
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -279,7 +287,68 @@ def login(req: LoginRequest, request: Request, response: Response) -> UserRespon
         is_demo=False,
         credits_remaining=user.credits_remaining,
         is_admin=is_admin(user),
+        is_beta=user.is_beta,
     )
+
+
+# ── Invitations ───────────────────────────────────────────────────────────────
+# An admin invites one address (kairo/api/admin.py). The link makes the account for that address,
+# verified and a beta tester, so the person invited chooses a name and a password and is signed in.
+
+INVITE_GONE = "This invitation is no longer valid. Ask for a new one, or create an account the usual way."
+
+
+class InviteRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=128)
+
+
+class AcceptInviteRequest(InviteRequest):
+    password: str = Field(max_length=1024)
+    display_name: str = Field(max_length=100)
+
+    @field_validator("password")
+    @classmethod
+    def _long_enough(cls, value: str) -> str:
+        if len(value) < 8:
+            raise ValueError("Password must be at least 8 characters")
+        return value
+
+    @field_validator("display_name")
+    @classmethod
+    def _named(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Display name cannot be empty")
+        return value.strip()
+
+
+def _invite_limit(request: Request) -> None:
+    _auth_rate_limit(request, [RateLimitRule(20, 900, "invite/15m")], ip_kind="auth_invite_ip")
+
+
+@router.post("/invite/look")
+def look_at_invite(req: InviteRequest, request: Request) -> dict:
+    """Who an invitation is for, so its page can show the address before anything is typed."""
+    _invite_limit(request)
+    init_users_db(_data_dir())
+    email = invited_email(_data_dir(), req.token)
+    if email is None:
+        raise HTTPException(status_code=400, detail=INVITE_GONE)
+    return {"email": email}
+
+
+@router.post("/invite/accept", response_model=UserResponse)
+def accept_invitation(req: AcceptInviteRequest, request: Request, response: Response) -> UserResponse:
+    """Make the invited account and sign it in. It works while sign-ups are switched off: an
+    invitation is the admin's own decision to let this one person in."""
+    _invite_limit(request)
+    data_dir = _data_dir()
+    init_users_db(data_dir)
+    user = accept_invite(data_dir, req.token, req.display_name, req.password)
+    if user is None:
+        raise HTTPException(status_code=400, detail=INVITE_GONE)
+    _set_auth_cookie(response, create_session(data_dir, user.id))
+    return UserResponse(id=user.id, email=user.email, display_name=user.display_name,
+                        credits_remaining=user.credits_remaining, is_beta=True)
 
 
 @router.post("/logout", status_code=204)
@@ -300,6 +369,7 @@ def me(request: Request) -> UserResponse:
         is_demo=user.is_demo,
         credits_remaining=user.credits_remaining,
         is_admin=is_admin(user),
+        is_beta=user.is_beta,
     )
 
 

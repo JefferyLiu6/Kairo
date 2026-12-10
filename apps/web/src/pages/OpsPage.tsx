@@ -3,7 +3,7 @@ import { Link, Navigate } from "react-router-dom";
 import { ADMIN_NEEDS_MFA, fetchOpsStats } from "../api";
 import { useAuth } from "../contexts/AuthContext";
 import { cost, count, dayLabel, errors, lastFullDay, seconds, switchTitle, type OpsStats } from "../lib/ops";
-import { Accounts, AdminLog, Reports, Switches } from "./OpsControls";
+import { Accounts, AdminLog, Invites, Reports, Switches } from "./OpsControls";
 
 const RANGES = [7, 14, 30];
 
@@ -90,6 +90,7 @@ export function OpsPage() {
       </p>
 
       <Switches onChanged={changed} />
+      <Invites onChanged={changed} />
       <Accounts onChanged={changed} />
       <Reports onChanged={changed} />
       <AdminLog refresh={changes} />

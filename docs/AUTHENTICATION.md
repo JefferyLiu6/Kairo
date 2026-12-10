@@ -100,6 +100,10 @@ into the repository, and there is no production debug mailbox or token-return en
    confirm a password, then sign in. Choosing the password at verification prevents
    someone who pre-registered another person's email from keeping a known password.
    Links expire after 60 minutes; requesting another invalidates the previous link.
+   **By invitation:** an admin invites an address from `/admin`. The person opens the
+   link, chooses a name and a password, and is signed in as a beta tester: there is no
+   verification email, because the address is the one the admin named and the link was
+   sent to it. The link works once and expires after 7 days.
 2. **Password recovery:** choose **Forgot password?**, request a link, and set a new
    password. Links expire after 30 minutes and work once. All existing sessions and
    outstanding account links are invalidated. MFA stays enabled. Recovery also proves

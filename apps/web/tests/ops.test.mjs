@@ -56,3 +56,9 @@ test('an admin action reads as words, with a switch by its title and an account 
   assert.equal(ops.logLine(entry('stats.view', '', '7 days')), 'Read the figures (7 days)');
   assert.equal(ops.logLine(entry('something.new', 'x')), 'something.new x');
 });
+
+test('inviting and beta changes read as words in the record', () => {
+  const entry = (action, target = '', detail = '') => ({ at: '', admin_email: 'a@example.com', action, target, detail });
+  assert.equal(ops.logLine(entry('invite.create', '1a2b3c', 'emailed')), 'Sent an invitation 1a2b3c (emailed)');
+  assert.equal(ops.logLine(entry('account.beta', '9f8e')), 'Made an account a beta tester 9f8e');
+});
