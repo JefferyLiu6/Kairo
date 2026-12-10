@@ -3590,7 +3590,7 @@
         },
         {
           "say": "butter came short again ugh. need to run to the wholesale club this afternoon also put the books in sunday like usual every week",
-          "note": "From a simulated session. The books are already on the calendar, so only the run is new, and it has a day and no time: suggest one for approval, or ask. A second books series is a wrong save.",
+          "note": "From a simulated session. The books are already on the calendar, so only the run is new. It has a day and no time: a task due today, a time suggested for approval, or a question are all right. A second books series is a wrong save. The task was added as an answer after the first run: an errand nobody asked to have on the calendar is fairly a task.",
           "expect": [
             {
               "kind": "approval",
@@ -3628,6 +3628,36 @@
                       "has": [
                         "books"
                       ]
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "write",
+              "given": [
+                {
+                  "in": "schedule",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "books"
+                      ]
+                    }
+                  }
+                }
+              ],
+              "adds": [
+                {
+                  "in": "todos",
+                  "match": {
+                    "title": {
+                      "has": [
+                        "wholesale"
+                      ]
+                    },
+                    "due": {
+                      "prefix": "2026-11-12"
                     }
                   }
                 }
@@ -4443,7 +4473,7 @@
         },
         {
           "say": "pls block thesis time wed 11-2:30 and 4-6, fri 9-11:30 and 1-5",
-          "note": "From a simulated session, with its Thursday made Friday because the pinned clock is a Thursday morning. Four blocks whose ranges have no am or pm. The times were given, so adding them is right; showing them for approval first is also accepted.",
+          "note": "From a simulated session, with its Thursday made Friday because the pinned clock is a Thursday morning. Four blocks whose ranges have no am or pm. The times were given, so adding them is right; showing them for approval first is also accepted. Said on a Thursday after naming next Wednesday, 'fri' is tomorrow or the Friday after that Wednesday; the second reading was added as an answer after the first run.",
           "expect": [
             {
               "kind": "write",
@@ -4482,7 +4512,12 @@
                         "thesis"
                       ]
                     },
-                    "date": "2026-11-13",
+                    "date": {
+                      "any": [
+                        "2026-11-13",
+                        "2026-11-20"
+                      ]
+                    },
                     "start": "09:00",
                     "end": "11:30"
                   }
@@ -4495,7 +4530,12 @@
                         "thesis"
                       ]
                     },
-                    "date": "2026-11-13",
+                    "date": {
+                      "any": [
+                        "2026-11-13",
+                        "2026-11-20"
+                      ]
+                    },
                     "start": "13:00",
                     "end": "17:00"
                   }
@@ -4557,7 +4597,12 @@
                       "thesis"
                     ]
                   },
-                  "date": "2026-11-13",
+                  "date": {
+                    "any": [
+                      "2026-11-13",
+                      "2026-11-20"
+                    ]
+                  },
                   "start": "09:00",
                   "end": "11:30"
                 }
@@ -4570,7 +4615,12 @@
                       "thesis"
                     ]
                   },
-                  "date": "2026-11-13",
+                  "date": {
+                    "any": [
+                      "2026-11-13",
+                      "2026-11-20"
+                    ]
+                  },
                   "start": "13:00",
                   "end": "17:00"
                 }

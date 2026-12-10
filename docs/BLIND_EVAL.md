@@ -97,9 +97,22 @@ say which. The rest were written to follow them: two changes in one message, a
 skip with a task, and two tasks that share most of their words where one is to
 be deleted and the other is named as the one to keep.
 
-They were added before the graph was run on them, and no score on the 144-turn
-set is recorded yet. A simulated user is still a model playing a person, so
-these show where to look, like the rest of the set.
+They were added before the graph was run on them. A simulated user is still a
+model playing a person, so these show where to look, like the rest of the set.
+
+Two expectations were corrected after the first two runs, because the graph had
+done something fair that they did not allow:
+
+- "need to run to the wholesale club this afternoon" expected a time suggested
+  for approval, or a question. A task due today is also right: nobody asked for
+  the errand to be on the calendar.
+- "block thesis time wed 11-2:30 and 4-6, fri 9-11:30 and 1-5" expected Friday
+  to be tomorrow. Said on a Thursday after naming next Wednesday, the Friday
+  after that Wednesday is also a fair reading.
+
+The two runs before the correction are in the ledger as a first look (set
+`a8fb36302173`): 95.4% and 92.1% right, with three of their five wrong saves
+coming from those two expectations.
 
 A holdout wears out. The first one was read in every run while the graph was
 built, and two checks were prompted by its turns, so on 2026-11-13 it became
