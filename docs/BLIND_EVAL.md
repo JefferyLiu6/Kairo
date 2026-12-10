@@ -111,8 +111,46 @@ done something fair that they did not allow:
   after that Wednesday is also a fair reading.
 
 The two runs before the correction are in the ledger as a first look (set
-`a8fb36302173`): 95.4% and 92.1% right, with three of their five wrong saves
-coming from those two expectations.
+`a8fb36302173`): 95.4% and 92.1% right. Two of their five wrong saves were
+those two expectations.
+
+**The baseline**, two recorded runs of the corrected set (`94209684038b`),
+2026-12-10, `gpt-6-luna`, before anything was changed for these messages:
+
+| 144 turns | Run 1 | Run 2 |
+|---|---|---|
+| Right, of scoreable turns | 93.8% (120 of 128) | 93.7% (119 of 127) |
+| Dev | 91.3% | 91.1% |
+| Holdout | 97.9% | 97.9% |
+| Wrong save | 2 | 2 |
+| False claim | 0 | 0 |
+| Miss | 6 | 6 |
+| Blocked | 4 | 5 |
+| Bar | pass | pass |
+
+The same build scored 99% and 97% on the 127 turns the day before
+([MODEL_DATE_TEST.md](MODEL_DATE_TEST.md#moving-to-gpt-6-luna-2026-12-08)).
+What the new turns found, the same in both runs:
+
+- **`15_baker`, turn 1** ("delivery tues 10:30 the flour guy. café drop wed 7am
+  croissants to lantern. books sun 6pm. all every week"): nothing was stored.
+  Once the reply was "10:30 isn't one of the times in your message (07:00 or
+  18:00)", and once a question about the delivery's time. In the first look it
+  was stored once without the delivery, and the reply did not say so. The check
+  holds each event to every time in the message, and it does not read a time
+  that has no am or pm.
+- **The rest of `15_baker`** depends on those three events, so it is blocked or
+  a wrong save: six of its eight turns in one run and seven in the other. One
+  refusal costs the whole conversation.
+- **`16_grad_student`, turn 3** ("... set ch3 discussion due thu and figs
+  3.4/3.5 due wed"): nothing was stored, because "the date 2026-11-13 doesn't
+  match the message". The date reader takes "4/3" out of "3.4/3.5". In the first
+  look the reply was once "I can't add tasks or change their due dates here":
+  there is no tool that changes a task's due date.
+
+What they did not find: the eight items in one message, the seven tasks, and
+deleting the hotel task while keeping the flights one were right in all four
+runs. The holdout persona misses one turn; the damage is in the dev persona.
 
 A holdout wears out. The first one was read in every run while the graph was
 built, and two checks were prompted by its turns, so on 2026-11-13 it became

@@ -239,8 +239,10 @@ is on 127, which adds a persona who sends several requests in one message.
 
 The set has since grown to 144 turns: two personas added on 2026-12-10 send
 several requests for one area in one message (three weekly events, seven tasks),
-which a week of simulated users showed the set was missing. No score on the
-larger set is recorded yet ([docs/BLIND_EVAL.md](docs/BLIND_EVAL.md#several-requests-in-one-area)).
+which a week of simulated users showed the set was missing. On the larger set
+the graph is at 94% right on `gpt-6-luna` (two runs, 2026-12-10), and the turns
+it gets wrong are those messages
+([docs/BLIND_EVAL.md](docs/BLIND_EVAL.md#several-requests-in-one-area)).
 
 What these numbers are not:
 
