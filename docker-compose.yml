@@ -44,7 +44,10 @@ services:
       # ── Abuse controls ────────────────────────────────────────────────────────
       TRUST_PROXY_HEADERS: "${TRUST_PROXY_HEADERS:-false}"
       RATE_LIMIT_RPM: "${RATE_LIMIT_RPM:-60}"
-      USER_DAILY_CREDITS: "${USER_DAILY_CREDITS:-10}"
+      # Messages a day: an ordinary account, and a beta tester an admin invited. These defaults
+      # win over the ones in the code, so the two are kept equal (tests/api/test_auth_routes.py).
+      USER_DAILY_CREDITS: "${USER_DAILY_CREDITS:-25}"
+      BETA_DAILY_CREDITS: "${BETA_DAILY_CREDITS:-100}"
       API_DOCS: "${API_DOCS:-false}"
 
       # ── Operations ────────────────────────────────────────────────────────────

@@ -379,6 +379,20 @@ def test_refill_straight_from_a_message_spends_one_of_the_new_credits(tmp_path):
     assert consume_user_credit(data_dir, user.id) == 24
 
 
+def test_the_compose_file_gives_the_same_daily_messages_as_the_code():
+    """docker-compose.yml sets a default for each allowance, and a default there wins over the one in
+    the code. When the two differed, a deploy kept ordinary accounts at the old number."""
+    import re
+    from pathlib import Path
+
+    from kairo.storage.user_store import DEFAULT_BETA_DAILY_CREDITS, DEFAULT_USER_DAILY_CREDITS
+
+    compose = (Path(__file__).resolve().parents[4] / "docker-compose.yml").read_text()
+    defaults = dict(re.findall(r'(\w+_DAILY_CREDITS): "\$\{\1:-(\d+)\}"', compose))
+    assert defaults == {"USER_DAILY_CREDITS": str(DEFAULT_USER_DAILY_CREDITS),
+                        "BETA_DAILY_CREDITS": str(DEFAULT_BETA_DAILY_CREDITS)}
+
+
 def test_daily_credits_follow_the_setting(client, monkeypatch):
     monkeypatch.setenv("USER_DAILY_CREDITS", "3")
     _signup(client)
