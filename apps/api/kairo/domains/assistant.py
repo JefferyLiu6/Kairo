@@ -18,8 +18,9 @@ from kairo.core.prompt import prompt_template
 from kairo.domains.habits import HABITS
 from kairo.domains.memory import MEMORY
 from kairo.domains.checks import past_problem
-from kairo.domains.registry import DomainSpec, Proposal, ToolContext, ToolSpec
+from kairo.domains.registry import Answer, DomainSpec, Proposal, ToolContext, ToolSpec
 from kairo.domains.schedule import calendar_view, slot_problem, suggested_events_action
+from kairo.storage.search_store import search_daily_limit, searches_return_at, take_search
 from kairo.storage.store import load_todos
 from kairo.tools.receipts import due_phrase
 from kairo.tools.web_search import web_search
@@ -92,7 +93,22 @@ def _check_search(args: WebSearch, _ctx: ToolContext) -> Optional[str]:
     return None
 
 
-def _search(args: WebSearch, _ctx: ToolContext) -> str:
+def searches_used_up(now) -> str:
+    """What the user is told when today's searches are gone. The words are fixed: the agent decided
+    the answer needs facts from outside, so without a search there is nothing honest for it to add."""
+    limit = search_daily_limit()
+    if limit == 0:
+        return "Web search is turned off, so I can't look that up."
+    back = searches_return_at(now).strftime("%I:%M %p").lstrip("0")
+    searches = "web search" if limit == 1 else f"{limit} web searches"
+    return f"You've used today's {searches}, so I can't look that up right now. They come back at {back}."
+
+
+def _search(args: WebSearch, ctx: ToolContext) -> str | Answer:
+    """Each account gets a few searches a day (kairo/storage/search_store.py). One is counted when
+    a search is run, whatever it finds."""
+    if not take_search(ctx.user_id, ctx.data_dir, ctx.now):
+        return Answer(searches_used_up(ctx.now))
     return web_search(args.query)[:MAX_RESULT]
 
 

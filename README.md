@@ -393,6 +393,7 @@ Security details are in [`SECURITY.md`](SECURITY.md). In short:
   shown to a model
 - destructive actions require approval
 - a web search that would send private details to a search engine is not run
+- an account gets 3 web searches a day (`SEARCH_DAILY_LIMIT`); after that it is told so and nothing is looked up
 - demo accounts are temporary, seeded with synthetic data, and blocked from Google
   Calendar connection
 

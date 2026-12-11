@@ -83,6 +83,9 @@ export function PrivacyPage() {
       <li><strong>Sign-in and abuse limits.</strong> Your sign-in sessions, and counters that limit
         how often an account or network address can make requests. The counters hold a hash of the
         address, not the address.</li>
+      <li><strong>How many web searches you ran today.</strong> Kairo looks things up on the web for
+        an account a few times a day. To count them it keeps one number with the day’s date. It does
+        not keep what was searched for.</li>
       <li><strong>Figures about the service.</strong> For each request: the time, which part of Kairo
         was asked, whether it worked and how long it took. These hold no account, no address and no
         text, and are deleted after 30 days.</li>

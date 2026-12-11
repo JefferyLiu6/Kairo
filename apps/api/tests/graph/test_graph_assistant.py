@@ -61,6 +61,69 @@ def test_a_search_that_would_expose_something_private_is_not_run(chat, monkeypat
     assert "private" in chat.asked[2]["turns"][-1][1]
 
 
+def test_an_account_gets_three_searches_a_day_and_is_told_when_they_are_gone(chat, monkeypatch):
+    searched = []
+    monkeypatch.setattr(assistant_domain, "web_search", lambda query: searched.append(query) or "Toronto: 4°C.")
+    for _ in range(3):
+        chat.model.extend([TO_ASSISTANT, call("web_search", query="weather Toronto today"), say("About 4°C in Toronto.")])
+        assert chat("what's the weather like today?") == "About 4°C in Toronto."
+
+    # The fourth is not run. The words are fixed, and the agent is not asked to answer without looking.
+    chat.model.extend([TO_ASSISTANT, call("web_search", query="weather Toronto today")])
+    reply = chat("and now?")
+
+    assert len(searched) == 3
+    assert reply == "You've used today's 3 web searches, so I can't look that up right now. They come back at 7:00 PM."
+    assert chat.model == []
+
+
+def test_searches_come_back_on_the_next_utc_day_and_each_account_has_its_own(tmp_path):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    from kairo.storage.search_store import searches_left, take_search
+
+    data_dir = str(tmp_path)
+    evening = datetime(2026, 11, 12, 18, 59, tzinfo=ZoneInfo("America/Toronto"))      # 23:59 UTC
+    assert [take_search("user-a", data_dir, evening) for _ in range(4)] == [True, True, True, False]
+    assert searches_left("user-a", data_dir, evening) == 0
+    assert searches_left("user-b", data_dir, evening) == 3
+
+    assert searches_left("user-a", data_dir, evening + timedelta(minutes=1)) == 3   # 00:00 UTC, still the 12th in Toronto
+    assert take_search("user-a", data_dir, evening + timedelta(minutes=1))
+
+
+def test_the_count_keeps_no_search_words_and_is_in_the_accounts_own_folder(tmp_path):
+    import json
+    from datetime import datetime, timezone
+
+    from kairo.storage.search_store import take_search
+    from kairo.storage.store import pm_dir
+
+    take_search("user-a", str(tmp_path), datetime(2026, 11, 12, 15, 0, tzinfo=timezone.utc))
+    with open(f"{pm_dir('user-a', str(tmp_path))}/search_usage.json", encoding="utf-8") as handle:
+        assert json.load(handle) == {"day": "2026-11-12", "used": 1}
+
+
+def test_the_search_limit_follows_the_setting(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+
+    from kairo.domains.assistant import searches_used_up
+    from kairo.storage.search_store import search_daily_limit, take_search
+
+    now = datetime(2026, 11, 12, 15, 0, tzinfo=timezone.utc)
+    monkeypatch.setenv("SEARCH_DAILY_LIMIT", "1")
+    assert [take_search("user-a", str(tmp_path), now) for _ in range(2)] == [True, False]
+    assert searches_used_up(now) == "You've used today's web search, so I can't look that up right now. They come back at 12:00 AM."
+
+    monkeypatch.setenv("SEARCH_DAILY_LIMIT", "0")
+    assert not take_search("user-b", str(tmp_path), now)
+    assert searches_used_up(now) == "Web search is turned off, so I can't look that up."
+
+    monkeypatch.setenv("SEARCH_DAILY_LIMIT", "many")
+    assert search_daily_limit() == 3
+
+
 def test_searching_again_and_again_ends_with_an_honest_reply(chat, monkeypatch):
     monkeypatch.setattr(assistant_domain, "web_search", lambda query: "nothing useful")
     again = call("web_search", query="best pizza")

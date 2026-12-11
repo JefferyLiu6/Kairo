@@ -266,6 +266,7 @@ stored and sent.
 | `REMINDER_DAILY_LIMIT` | Reminder emails one account is sent in 24 hours | 20 |
 | `REMINDER_DAILY_LIMIT_TOTAL` | Reminder emails the whole service sends in 24 hours | 200 |
 | `FEEDBACK_RATE_LIMIT_HOURLY` | Replies one user may report as wrong in an hour | 20 |
+| `SEARCH_DAILY_LIMIT` | Web searches one account may run each UTC day; 0 turns web search off | 3 |
 | `USER_DAILY_CREDITS` | Messages an ordinary account may send each UTC day | 25 |
 | `BETA_DAILY_CREDITS` | Messages a beta tester may send each UTC day | 100 |
 | `MODEL_PRICES` | `{"model": [input, output]}` in US dollars per million tokens | none, so no cost is shown |
