@@ -101,6 +101,23 @@ test('a backend that stays away is described as out of reach once the waits run 
   assert.equal(calls, 1 + api.restartRetry.delaysMs.length);
 });
 
+test('no further try starts once the time allowed for a restart has passed', async (t) => {
+  // The proxy holds a try for up to 30 seconds when the backend is down for good.
+  api.restartRetry.giveUpAfterMs = 30;
+  t.after(() => { api.restartRetry.giveUpAfterMs = 25_000; });
+  let calls = 0;
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url === '/auth/csrf') return csrf();
+    calls += 1;
+    await new Promise((held) => setTimeout(held, 50));
+    return new Response('', { status: 502 });
+  });
+  const err = await caught(api.streamChat('buy milk', 'pm-1', () => {}));
+  assert.equal(err.message, api.UNREACHABLE);
+  assert.equal(calls, 1);
+});
+
 test('Kairo\'s own refusal is not mistaken for a restart', async (t) => {
   let calls = 0;
   serve(t, () => { calls += 1; return new Response(JSON.stringify({ detail: 'Chat is paused while we fix a problem.' }), { status: 503 }); });

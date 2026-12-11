@@ -350,11 +350,14 @@ export function newIdempotencyKey(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** The waits before sending a chat message again when the proxy answered for a backend that is
- *  not up (a deploy or a changed setting restarts it, which takes about five seconds). About 25
- *  seconds in all. The proxy does not resend a request that has a body, so this is where a message
- *  sent during a restart is saved. A test shortens it. */
-export const restartRetry = { delaysMs: [1000, 2000, 3000, 4000, 5000, 5000, 5000] };
+/** Sending a chat message again when the proxy answered for a backend that is not up (a deploy or
+ *  a changed setting restarts it, which takes about five seconds). The proxy does not resend a
+ *  request that has a body, so this is where a message sent during a restart is saved.
+ *  `delaysMs` are the waits before each further try. No further try starts once `giveUpAfterMs`
+ *  has passed since the message was first sent: the proxy holds each try for up to 30 seconds, so
+ *  without that limit a backend that is down for good would keep the person waiting for minutes.
+ *  A test shortens both. */
+export const restartRetry = { delaysMs: [1000, 2000, 3000, 4000, 5000, 5000, 5000], giveUpAfterMs: 25_000 };
 
 /** A 502, 503 or 504 that Kairo itself did not write: the message never reached it. A 503 with
  *  Kairo's own sentence (chat is paused) is an answer: it gets the one ordinary retry and no more. */
@@ -391,6 +394,7 @@ export async function streamChat(
 
   let retries = 0;          // after a failure of any other kind
   let waits = 0;            // for a backend that is restarting
+  const firstSent = Date.now();
   for (let attempt = 0; ; attempt++) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
 
@@ -462,7 +466,8 @@ export async function streamChat(
     }
 
     let wait: number;
-    if (_backendIsAway(caughtError) && waits < restartRetry.delaysMs.length) {
+    const inTime = Date.now() - firstSent < restartRetry.giveUpAfterMs;
+    if (_backendIsAway(caughtError) && inTime && waits < restartRetry.delaysMs.length) {
       wait = restartRetry.delaysMs[waits++];
       onProgress?.("reconnecting…");
     } else if (!_backendIsAway(caughtError) && retries < MAX_RETRIES) {
