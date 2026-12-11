@@ -17,6 +17,7 @@ import {
   type GoogleCalendarEvent,
   type PmTask,
   type UpcomingEvent,
+  whatToSay,
 } from "../api";
 import type { ScheduleEntry } from "../types";
 import { EventEditorModal, GoogleEventModal } from "./schedule/EventModals";
@@ -161,7 +162,7 @@ export function SchedulePanel({ sessionId, onClose, refreshNonce = 0, sidebar = 
         }
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+        if (!cancelled) setError(whatToSay(e, "Could not load your schedule. Try again."));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -212,12 +213,14 @@ export function SchedulePanel({ sessionId, onClose, refreshNonce = 0, sidebar = 
       setGoogleEntries(events.map(googleEventToScheduleEntry));
       const failedAccount = accounts.find((account) => account.syncStatus === "error" && account.lastSyncError);
       if (failedAccount) {
-        setGoogleError(`Google auto-sync failed: ${failedAccount.lastSyncError}`);
+        // lastSyncError is the provider's own error text, for whoever is debugging; it is not shown.
+        console.warn("Google Calendar sync failed:", failedAccount.lastSyncError);
+        setGoogleError("Google Calendar could not be synced. Kairo will try again in a few minutes. If this keeps happening, disconnect it and connect it again.");
       } else if (autoSyncError && accounts.length > 0) {
-        setGoogleError(autoSyncError instanceof Error ? autoSyncError.message : String(autoSyncError));
+        setGoogleError(whatToSay(autoSyncError, "Could not sync Google Calendar. Try again."));
       }
     } catch (e) {
-      setGoogleError(e instanceof Error ? e.message : String(e));
+      setGoogleError(whatToSay(e, "Could not load Google Calendar. Try again."));
     } finally {
       setGoogleLoading(false);
     }
@@ -250,7 +253,7 @@ export function SchedulePanel({ sessionId, onClose, refreshNonce = 0, sidebar = 
       await syncGoogleCalendar(sessionId);
       await loadGoogleCalendar();
     } catch (e) {
-      setGoogleError(e instanceof Error ? e.message : String(e));
+      setGoogleError(whatToSay(e, "Could not sync Google Calendar. Try again."));
     } finally {
       setGoogleSyncing(false);
     }
@@ -266,7 +269,7 @@ export function SchedulePanel({ sessionId, onClose, refreshNonce = 0, sidebar = 
       setGoogleAccounts([]);
       setGoogleEntries([]);
     } catch (e) {
-      setGoogleError(e instanceof Error ? e.message : String(e));
+      setGoogleError(whatToSay(e, "Could not disconnect Google Calendar. Try again."));
     } finally {
       setGoogleDisconnecting(false);
     }
@@ -364,7 +367,7 @@ export function SchedulePanel({ sessionId, onClose, refreshNonce = 0, sidebar = 
           setEditing(null);
           setViewingGoogle(null);
         } catch (err) {
-          setEditError(err instanceof Error ? err.message : String(err));
+          setEditError(whatToSay(err, "Could not save the event. Try again."));
         } finally {
           setSaving(false);
         }
@@ -392,7 +395,7 @@ export function SchedulePanel({ sessionId, onClose, refreshNonce = 0, sidebar = 
           setEditing(null);
           setViewingGoogle(null);
         } catch (err) {
-          setEditError(err instanceof Error ? err.message : String(err));
+          setEditError(whatToSay(err, "Could not delete the event. Try again."));
         } finally {
           setSaving(false);
         }

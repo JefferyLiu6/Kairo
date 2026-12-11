@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { deleteAccount, exportAccount } from "../api";
+import { deleteAccount, exportAccount, whatToSay } from "../api";
 
 function saveFile(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -32,7 +32,7 @@ export function AccountData({ email, mfaEnabled, onDeleted }: {
     if (busy) return;
     setBusy(true); setError(""); setMessage("");
     try { await action(); }
-    catch (err) { setError(err instanceof Error ? err.message : "Please try again."); }
+    catch (err) { setError(whatToSay(err, "Please try again.")); }
     finally { setBusy(false); }
   }
 

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback, useRef, type ReactNode } from "react";
-import { acceptInvite as sendInviteAcceptance, authMe, authLogin, authSignup, authLogout, authCsrf, authDemo, AUTH_REQUIRED_EVENT } from "../api";
+import { acceptInvite as sendInviteAcceptance, authMe, authLogin, authSignup, authLogout, authCsrf, authDemo, AUTH_REQUIRED_EVENT, RequestFailed } from "../api";
 
 export type AuthUser = {
   id: string;
@@ -88,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Session rejected (e.g. demo account expired) — return to sign-in.
       // Transient/network errors
       // keep the current user so a blip doesn't discard a live session.
-      if (err instanceof Error && (err.message === "401" || err.message === "403")) {
+      if (err instanceof RequestFailed && (err.status === 401 || err.status === 403)) {
         setUser(null);
       }
     }

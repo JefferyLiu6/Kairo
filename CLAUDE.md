@@ -60,6 +60,10 @@ code.
   expected-to-fail tests, or `except Exception: pass` to get a change through.
 - A change to behaviour or settings updates `SECURITY.md`, `docs/` and the
   three `.env` example files in the same change.
+- A person is never shown a status number, an exception's text or the server's
+  raw reply. In the web app a failed request is a `RequestFailed` from
+  `apps/web/src/api.ts`, and a page turns a caught error into words only with
+  `whatToSay`. A `detail` the backend sends is a sentence written for the person.
 - The offline suite (`make test-evals`) covers the previous path. The graph is
   scored by `make eval-blind path=graph`, which calls the configured model.
 - A commit message is one plain sentence saying what changed.

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { confirmAccountEmail, requestAccountEmail } from "../api";
+import { confirmAccountEmail, requestAccountEmail, whatToSay } from "../api";
 
 import { EntryBrand } from "./EntryBrand";
 
@@ -29,7 +29,7 @@ export function AccountRecoveryPage({ mode }: { mode: "forgot" | "resend" | "ver
         : await requestAccountEmail(email.trim(), mode === "resend");
       setMessage(result.detail);
       setToken(""); setPassword(""); setRepeat("");
-    } catch (err) { setError(err instanceof Error ? err.message : "Please try again."); }
+    } catch (err) { setError(whatToSay(err, "Please try again.")); }
     finally { setBusy(false); }
   }
   const title = { forgot: "Recover your account", resend: "Resend verification email", verify: "Verify email and set password", reset: "Set a new password" }[mode];

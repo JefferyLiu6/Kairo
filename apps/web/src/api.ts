@@ -16,6 +16,63 @@ export function apiUrl(path: string): string {
   return _API_BASE ? `${_API_BASE}${path}` : path;
 }
 
+// ── Failures ──────────────────────────────────────────────────────────────────
+// A person is never shown a status number or the server's raw text. Every failed request becomes a
+// RequestFailed whose message is a sentence: the one the server wrote for them (a JSON `detail`
+// string), or one chosen here. The number is kept on the error for code that has to branch on it,
+// and written to the console for whoever is debugging.
+
+/** Said when the server cannot be reached at all, or is restarting behind its proxy. */
+export const UNREACHABLE = "Kairo can't be reached right now. Check your connection, or try again in a moment.";
+/** Said when a reply stops arriving part way. Some of the message may already have been carried out. */
+export const REPLY_CUT_OFF = "The connection dropped before Kairo finished replying. Check what was saved before you send that again.";
+
+/** A request that failed. `message` is fit to show; `status` is 0 when no response came back. */
+export class RequestFailed extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "RequestFailed";
+    this.status = status;
+  }
+}
+
+function _sentenceFor(status: number, otherwise: string): string {
+  if (status === 401) return "Your session has ended. Sign in again.";
+  if (status === 429) return "You're sending requests too quickly. Wait a moment and try again.";
+  if (status === 502 || status === 503 || status === 504) return UNREACHABLE;
+  if (status >= 500) return "Something went wrong on Kairo's side. Try again.";
+  return otherwise;
+}
+
+/** The error for a response that was not OK. `otherwise` is what to say when the server gave no
+ *  sentence of its own and the status says nothing more useful. */
+async function failure(res: Response, otherwise: string): Promise<RequestFailed> {
+  const body = (await res.json().catch(() => null)) as { detail?: unknown } | null;
+  const said = typeof body?.detail === "string" ? body.detail.trim() : "";
+  console.warn(`Kairo request failed: ${res.status} ${res.url.split("?")[0]}`);
+  return new RequestFailed(said || _sentenceFor(res.status, otherwise), res.status);
+}
+
+/** The words to show for something caught. Only a RequestFailed has words written for a person;
+ *  anything else is a fault in this page: it goes to the console and `otherwise` is shown. */
+export function whatToSay(err: unknown, otherwise: string): string {
+  if (err instanceof RequestFailed) return err.message;
+  console.error(err);
+  return otherwise;
+}
+
+/** fetch, with "no response at all" turned into the same kind of error as a failed response. */
+async function _fetch(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (err) {
+    if ((err as Error).name === "AbortError") throw err;
+    console.warn(`Kairo request got no response: ${url.split("?")[0]}`, err);
+    throw new RequestFailed(UNREACHABLE, 0);
+  }
+}
+
 function _send(path: string, init?: RequestInit): Promise<Response> {
   const url = apiUrl(path);
   const merged = new Headers(init?.headers);
@@ -25,7 +82,7 @@ function _send(path: string, init?: RequestInit): Promise<Response> {
   if (_csrfToken && _CSRF_METHODS.includes(method)) {
     merged.set("X-CSRF-Token", _csrfToken);
   }
-  return fetch(url, { ...init, headers: merged, credentials: "include" });
+  return _fetch(url, { ...init, headers: merged, credentials: "include" });
 }
 
 async function _isCsrfRejection(res: Response): Promise<boolean> {
@@ -88,14 +145,11 @@ function _parseUser(data: {
 }
 
 export async function authCsrf(): Promise<void> {
-  const res = await fetch(
-    _API_BASE ? `${_API_BASE}/auth/csrf` : "/auth/csrf",
-    { credentials: "include" },
-  );
+  const res = await _fetch(apiUrl("/auth/csrf"), { credentials: "include" });
   if (!res.ok) {
     _csrfToken = "";
     if (res.status === 401) window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
-    throw new Error(`${res.status}`);
+    throw await failure(res, "Could not start a secure session. Reload the page and try again.");
   }
   const data = (await res.json()) as { csrf_token: string };
   _csrfToken = data.csrf_token;
@@ -103,16 +157,13 @@ export async function authCsrf(): Promise<void> {
 
 export async function authMe(): Promise<AuthUser> {
   const res = await apiFetch("/auth/me");
-  if (!res.ok) throw new Error(`${res.status}`);
+  if (!res.ok) throw await failure(res, "Could not load your account. Try again.");
   return _parseUser(await res.json());
 }
 
 export async function authDemo(): Promise<AuthUser> {
   const res = await apiFetch("/auth/demo", { method: "POST" });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({ detail: res.statusText })) as { detail: string };
-    throw new Error(body.detail ?? "Demo login failed");
-  }
+  if (!res.ok) throw await failure(res, "Could not start the demo. Try again.");
   return _parseUser(await res.json());
 }
 
@@ -121,10 +172,7 @@ export async function authLogin(email: string, password: string, code = ""): Pro
     method: "POST",
     body: JSON.stringify({ email, password, code }),
   });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({ detail: res.statusText })) as { detail: string };
-    throw new Error(body.detail ?? "Login failed");
-  }
+  if (!res.ok) throw await failure(res, "Could not sign you in. Try again.");
   return _parseUser(await res.json());
 }
 
@@ -137,17 +185,15 @@ export async function authSignup(
     method: "POST",
     body: JSON.stringify({ email, password, display_name: displayName }),
   });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({ detail: res.statusText })) as { detail: string };
-    throw new Error(body.detail ?? "Signup failed");
-  }
+  if (!res.ok) throw await failure(res, "Could not create the account. Check your entries and try again.");
 }
 
 /** Who an invitation link is for. Fails if the link is used, withdrawn or expired. */
 export async function lookAtInvite(token: string): Promise<string> {
   const res = await apiFetch("/auth/invite/look", { method: "POST", body: JSON.stringify({ token }) });
-  const body = await res.json().catch(() => ({})) as { email?: string; detail?: string };
-  if (!res.ok || !body.email) throw new Error(typeof body.detail === "string" ? body.detail : "This invitation could not be opened.");
+  if (!res.ok) throw await failure(res, "This invitation could not be opened.");
+  const body = await res.json().catch(() => ({})) as { email?: string };
+  if (!body.email) throw new RequestFailed("This invitation could not be opened.", res.status);
   return body.email;
 }
 
@@ -156,14 +202,13 @@ export async function acceptInvite(token: string, displayName: string, password:
   const res = await apiFetch("/auth/invite/accept", {
     method: "POST", body: JSON.stringify({ token, display_name: displayName, password }),
   });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Check your entries and try again.");
-  return _parseUser(body);
+  if (!res.ok) throw await failure(res, "Check your entries and try again.");
+  return _parseUser(await res.json());
 }
 
 export async function authLogout(): Promise<void> {
   const res = await apiFetch("/auth/logout", { method: "POST" });
-  if (!res.ok) throw new Error("Sign out failed. Please try again.");
+  if (!res.ok) throw new RequestFailed("Sign out failed. Please try again.", res.status);
   _csrfToken = "";
 }
 
@@ -171,9 +216,8 @@ async function accountRequest<T>(path: string, payload?: object): Promise<T> {
   const res = await apiFetch(path, payload === undefined ? undefined : {
     method: "POST", body: JSON.stringify(payload),
   });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Check your entries and try again.");
-  return body as T;
+  if (!res.ok) throw await failure(res, "Check your entries and try again.");
+  return (await res.json().catch(() => ({}))) as T;
 }
 
 export function requestAccountEmail(email: string, verification = false) {
@@ -190,12 +234,8 @@ export async function confirmAccountEmail(token: string, password: string, verif
 /** The service's last `days` days and what has gone wrong in the last hour. Admins only. */
 export async function fetchOpsStats(days: number): Promise<OpsStats> {
   const res = await apiFetch(`/ops/stats?days=${days}`);
-  if (res.status === 403) {
-    // The server says which it is: not an admin, or an admin without two-step sign-in.
-    const body = (await res.json().catch(() => ({}))) as { detail?: string };
-    throw new Error(body.detail ?? "This page is for admins.");
-  }
-  if (!res.ok) throw new Error("Could not load the figures. Try again.");
+  // On a 403 the server says which it is: not an admin, or an admin without two-step sign-in.
+  if (!res.ok) throw await failure(res, res.status === 403 ? "This page is for admins." : "Could not load the figures. Try again.");
   return (await res.json()) as OpsStats;
 }
 
@@ -266,10 +306,7 @@ export const turnOffRemindersFromEmail = (token: string) =>
 /** Everything the account holds, as a zip. Asks for the password again, and a code when MFA is on. */
 export async function exportAccount(password: string, code: string): Promise<{ blob: Blob; filename: string }> {
   const res = await apiFetch("/auth/account/export", { method: "POST", body: JSON.stringify({ password, code }) });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(typeof body.detail === "string" ? body.detail : "Check your entries and try again.");
-  }
+  if (!res.ok) throw await failure(res, "Check your entries and try again.");
   const named = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "");
   return { blob: await res.blob(), filename: named?.[1] ?? "kairo-export.zip" };
 }
@@ -351,14 +388,7 @@ export async function streamChat(
         signal,
       });
 
-      if (!res.ok) {
-        const body = await res.text().catch(() => res.statusText);
-        let msg = `${res.status}: ${body}`;
-        if (res.status === 402 || res.status === 429) {
-          try { msg = (JSON.parse(body) as { detail: string }).detail; } catch { /* keep raw */ }
-        }
-        throw new Error(msg);
-      }
+      if (!res.ok) throw await failure(res, "Kairo could not take that message. Try again.");
 
       const reader = res.body!.getReader();
       const decoder = new TextDecoder();
@@ -399,7 +429,7 @@ export async function streamChat(
           }
         }
         // Stream closed without [DONE] — eligible for retry
-        caughtError = new Error("Stream ended without [DONE]");
+        caughtError = new RequestFailed(REPLY_CUT_OFF, 0);
       } finally {
         try { reader.releaseLock(); } catch { /* already released */ }
       }
@@ -463,7 +493,7 @@ export type PmTask = {
 /** The user's open tasks. Throws on failure so callers can tell "none" from "couldn't load". */
 export async function fetchPmTasks(): Promise<PmTask[]> {
   const res = await apiFetch("/personal-manager/tasks");
-  if (!res.ok) throw new Error(`${res.status}`);
+  if (!res.ok) throw await failure(res, "Could not load your tasks. Try again.");
   const data = (await res.json()) as { tasks: PmTask[] };
   return data.tasks ?? [];
 }
@@ -480,7 +510,7 @@ export type PmMemory = {
 /** What Kairo remembers about the user. Throws on failure so callers can tell "nothing" from "couldn't load". */
 export async function fetchPmMemory(): Promise<PmMemory> {
   const res = await apiFetch("/personal-manager/memory");
-  if (!res.ok) throw new Error(`${res.status}`);
+  if (!res.ok) throw await failure(res, "Could not load what Kairo remembers. Try again.");
   return (await res.json()) as PmMemory;
 }
 
@@ -521,10 +551,7 @@ export async function fetchPmSchedule(sessionId: string): Promise<ScheduleData> 
   const res = await apiFetch(
     `/personal-manager/schedule/${encodeURIComponent(sessionId)}`,
   );
-  if (!res.ok) {
-    const err = await res.text().catch(() => res.statusText);
-    throw new Error(`${res.status}: ${err}`);
-  }
+  if (!res.ok) throw await failure(res, "Could not load your schedule. Try again.");
   const data = (await res.json()) as ScheduleData;
   if (data && Array.isArray(data.entries) && typeof data.version === "number") {
     return data;
@@ -539,10 +566,7 @@ export async function savePmSchedule(sessionId: string, schedule: ScheduleData):
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(schedule),
   });
-  if (!res.ok) {
-    const err = await res.text().catch(() => res.statusText);
-    throw new Error(`${res.status}: ${err}`);
-  }
+  if (!res.ok) throw await failure(res, "Could not save your schedule. Try again.");
 }
 
 export type UpcomingEvent = {
@@ -639,10 +663,7 @@ export async function syncGoogleCalendar(
     `/personal-manager/google-calendar/sync?sessionId=${encodeURIComponent(sessionId)}`,
     { method: "POST" },
   );
-  if (!res.ok) {
-    const err = await res.text().catch(() => res.statusText);
-    throw new Error(`${res.status}: ${err}`);
-  }
+  if (!res.ok) throw await failure(res, "Could not sync Google Calendar. Try again.");
   const data = (await res.json()) as { sync: GoogleCalendarSyncResult[] };
   return data.sync ?? [];
 }
@@ -658,10 +679,7 @@ export async function autoSyncGoogleCalendar(
   const res = await apiFetch(`/personal-manager/google-calendar/auto-sync?${params.toString()}`, {
     method: "POST",
   });
-  if (!res.ok) {
-    const err = await res.text().catch(() => res.statusText);
-    throw new Error(`${res.status}: ${err}`);
-  }
+  if (!res.ok) throw await failure(res, "Could not sync Google Calendar. Try again.");
   const data = (await res.json()) as { sync: GoogleCalendarSyncResult[] };
   return data.sync ?? [];
 }
@@ -687,10 +705,7 @@ export async function createGoogleCalendarEvent(
       body: JSON.stringify(event),
     },
   );
-  if (!res.ok) {
-    const err = await res.text().catch(() => res.statusText);
-    throw new Error(`${res.status}: ${err}`);
-  }
+  if (!res.ok) throw await failure(res, "Could not add the event to Google Calendar. Try again.");
   const data = (await res.json()) as { event: GoogleCalendarEvent };
   return data.event;
 }
@@ -708,10 +723,7 @@ export async function updateGoogleCalendarEvent(
       body: JSON.stringify(event),
     },
   );
-  if (!res.ok) {
-    const err = await res.text().catch(() => res.statusText);
-    throw new Error(`${res.status}: ${err}`);
-  }
+  if (!res.ok) throw await failure(res, "Could not change the event in Google Calendar. Try again.");
   const data = (await res.json()) as { event: GoogleCalendarEvent };
   return data.event;
 }
@@ -724,10 +736,7 @@ export async function deleteGoogleCalendarEvent(
     `/personal-manager/google-calendar/events/${encodeURIComponent(providerEventId)}?sessionId=${encodeURIComponent(sessionId)}`,
     { method: "DELETE" },
   );
-  if (!res.ok) {
-    const err = await res.text().catch(() => res.statusText);
-    throw new Error(`${res.status}: ${err}`);
-  }
+  if (!res.ok) throw await failure(res, "Could not delete the event from Google Calendar. Try again.");
 }
 
 export async function disconnectGoogleCalendarAccount(
@@ -738,10 +747,7 @@ export async function disconnectGoogleCalendarAccount(
     `/personal-manager/google-calendar/accounts/${encodeURIComponent(accountId)}?sessionId=${encodeURIComponent(sessionId)}`,
     { method: "DELETE" },
   );
-  if (!res.ok) {
-    const err = await res.text().catch(() => res.statusText);
-    throw new Error(`${res.status}: ${err}`);
-  }
+  if (!res.ok) throw await failure(res, "Could not disconnect Google Calendar. Try again.");
 }
 
 export type TurnIntent = {

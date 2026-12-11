@@ -316,7 +316,7 @@ def _build_google_oauth_flow(scopes: list[str]):
     try:
         from google_auth_oauthlib.flow import Flow
     except ImportError as exc:
-        raise HTTPException(status_code=503, detail="google-auth-oauthlib is not installed") from exc
+        raise HTTPException(status_code=503, detail="Google Calendar is not set up on this server.") from exc
     client_id = os.environ.get("GOOGLE_CALENDAR_CLIENT_ID", "").strip()
     client_secret = os.environ.get("GOOGLE_CALENDAR_CLIENT_SECRET", "").strip()
     redirect_uri = _google_calendar_redirect_uri()

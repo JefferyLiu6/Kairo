@@ -20,7 +20,7 @@ import { OpsPage } from "./pages/OpsPage";
 import { AuthPage } from "./pages/AuthPage";
 import { PrivacyPage, TermsPage } from "./pages/LegalPage";
 import { BETA_NOTICE } from "./lib/site";
-import { streamChat, fetchSession, reportTurn } from "./api";
+import { streamChat, fetchSession, reportTurn, RequestFailed, whatToSay } from "./api";
 import { useSpeech } from "./hooks/useSpeech";
 import { isApprovalCommand, nextCreditRefill, outOfCreditsMessage } from "./lib/credits";
 import type { Message, Mode } from "./types";
@@ -218,13 +218,13 @@ function MainApp() {
         );
         return;
       }
-      const errMsg = err instanceof Error ? err.message : "Something went wrong.";
-      const displayMsg = errMsg.includes("429")
+      const status = err instanceof RequestFailed ? err.status : null;
+      const displayMsg = status === 429
         ? "Rate limit reached — please wait a moment before sending another message."
-        : errMsg.toLowerCase().includes("credit")
+        : status === 402
           ? outOfCreditsMessage(user?.isDemo ?? false)
-        : `_${errMsg}_`;
-      if (errMsg.toLowerCase().includes("credit")) {
+        : `_${whatToSay(err, "Something went wrong. Try again.")}_`;
+      if (status === 402) {
         refreshUser().catch(() => {});
       }
       setMessages((prev) =>
