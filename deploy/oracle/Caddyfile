@@ -8,11 +8,15 @@
 
 		# While the backend restarts (a deploy, a changed setting) nothing listens for a few
 		# seconds. Keep trying to connect for up to 30 seconds instead of answering 502 at once.
-		# Only a request that never reached the backend is tried again, so nothing runs twice.
+		# This saves a request with no body, such as a page loading its data. A request with a
+		# body is still answered 502 once the backend is back, because Caddy can send a body
+		# only once; the web app sends a chat message again by itself (streamChat in api.ts).
+		#
+		# Do not add request_buffers to make Caddy resend bodies. With Caddy 2.10 a buffered
+		# body that is retried goes back to its pool twice, and afterwards requests are sent on
+		# with an empty body or with another request's body. Seen on 2026-12-11 with twelve
+		# clients checking an echo across five restarts: 16 got someone else's body.
 		lb_try_duration 30s
 		lb_try_interval 250ms
-		# A request's body can be sent a second time only if it was kept. Without this a retried
-		# POST fails with "invalid Read on closed Body" and the person still gets a 502.
-		request_buffers 1MB
 	}
 }

@@ -27,13 +27,16 @@ export const UNREACHABLE = "Kairo can't be reached right now. Check your connect
 /** Said when a reply stops arriving part way. Some of the message may already have been carried out. */
 export const REPLY_CUT_OFF = "The connection dropped before Kairo finished replying. Check what was saved before you send that again.";
 
-/** A request that failed. `message` is fit to show; `status` is 0 when no response came back. */
+/** A request that failed. `message` is fit to show; `status` is 0 when no response came back.
+ *  `fromServer` says the sentence is Kairo's own answer, not one chosen here for a bare status. */
 export class RequestFailed extends Error {
   readonly status: number;
-  constructor(message: string, status: number) {
+  readonly fromServer: boolean;
+  constructor(message: string, status: number, fromServer = false) {
     super(message);
     this.name = "RequestFailed";
     this.status = status;
+    this.fromServer = fromServer;
   }
 }
 
@@ -51,7 +54,7 @@ async function failure(res: Response, otherwise: string): Promise<RequestFailed>
   const body = (await res.json().catch(() => null)) as { detail?: unknown } | null;
   const said = typeof body?.detail === "string" ? body.detail.trim() : "";
   console.warn(`Kairo request failed: ${res.status} ${res.url.split("?")[0]}`);
-  return new RequestFailed(said || _sentenceFor(res.status, otherwise), res.status);
+  return new RequestFailed(said || _sentenceFor(res.status, otherwise), res.status, said !== "");
 }
 
 /** The words to show for something caught. Only a RequestFailed has words written for a person;
@@ -333,9 +336,11 @@ export type ServerMessage = {
  * Stream a chat message via SSE.
  *
  * Calls onToken for each token chunk (accumulate to build the full reply).
- * Retries once on network error, sending Last-Event-ID so the backend can
+ * Retries once on a failure, sending Last-Event-ID so the backend can
  * replay a completed-but-not-delivered reply without re-running the agent.
- * onRetry is called before the retry so the UI can reset the partial message.
+ * When the proxy answers for a backend that is restarting it keeps trying for
+ * longer (restartRetry). onRetry is called before each retry so the UI can
+ * reset the partial message.
  */
 /** A random key that names one message, however many times it is sent. */
 export function newIdempotencyKey(): string {
@@ -343,6 +348,27 @@ export function newIdempotencyKey(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The waits before sending a chat message again when the proxy answered for a backend that is
+ *  not up (a deploy or a changed setting restarts it, which takes about five seconds). About 25
+ *  seconds in all. The proxy does not resend a request that has a body, so this is where a message
+ *  sent during a restart is saved. A test shortens it. */
+export const restartRetry = { delaysMs: [1000, 2000, 3000, 4000, 5000, 5000, 5000] };
+
+/** A 502, 503 or 504 that Kairo itself did not write: the message never reached it. A 503 with
+ *  Kairo's own sentence (chat is paused) is an answer: it gets the one ordinary retry and no more. */
+function _backendIsAway(err: unknown): boolean {
+  return err instanceof RequestFailed && !err.fromServer && [502, 503, 504].includes(err.status);
+}
+
+/** Wait, unless the person presses Stop first. */
+function _pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const stopped = () => { clearTimeout(timer); reject(new DOMException("Aborted", "AbortError")); };
+    const timer = setTimeout(() => { signal?.removeEventListener("abort", stopped); resolve(); }, ms);
+    signal?.addEventListener("abort", stopped, { once: true });
+  });
 }
 
 /** A finished chat turn: the reply, and whether the server said it carried anything out. */
@@ -363,13 +389,10 @@ export async function streamChat(
   // and a retry after a dropped connection follows or replays it instead of running it again.
   const idempotencyKey = newIdempotencyKey();
 
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  let retries = 0;          // after a failure of any other kind
+  let waits = 0;            // for a backend that is restarting
+  for (let attempt = 0; ; attempt++) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-
-    if (attempt > 0) {
-      onRetry?.();
-      await new Promise((r) => setTimeout(r, 800));
-    }
 
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
@@ -438,10 +461,19 @@ export async function streamChat(
       caughtError = err;
     }
 
-    if (attempt >= MAX_RETRIES) throw caughtError;
+    let wait: number;
+    if (_backendIsAway(caughtError) && waits < restartRetry.delaysMs.length) {
+      wait = restartRetry.delaysMs[waits++];
+      onProgress?.("reconnecting…");
+    } else if (!_backendIsAway(caughtError) && retries < MAX_RETRIES) {
+      retries += 1;
+      wait = 800;
+    } else {
+      throw caughtError;
+    }
+    onRetry?.();
+    await _pause(wait, signal);
   }
-
-  return { reply: "", acted: false }; // unreachable
 }
 
 export type PetState = { xp: number; energy: number; bond: number; focusStreak: number };

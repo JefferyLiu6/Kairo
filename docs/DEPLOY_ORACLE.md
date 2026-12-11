@@ -154,17 +154,33 @@ Once that works, suspend the Render service (Render dashboard â†’ the service â†
   reclaiming; set a budget alert at $1 if you do.
 - **One server**: the backend runs as a single instance with SQLite, which is
   the design; nothing listens for a few seconds while `deploy.sh` or
-  `dc.sh restart backend` restarts it. Caddy holds a request that arrives in
-  that gap and keeps trying to connect for up to 30 seconds
-  (`lb_try_duration` in the `Caddyfile`), so the person waits a little longer
-  for the reply instead of getting a 502. This depends on the backend letting
-  go of its port the moment it is asked to stop, which uvicorn does;
-  `apps/api/main.py` must install no signal handler of its own
-  (`tests/api/test_shutdown.py`). A reply already in flight gets 8 seconds to
-  finish (`--timeout-graceful-shutdown` in `Dockerfile.agent-python`); past
-  that the turn is cancelled, recorded as interrupted, and the person is told
-  to check what was saved. If the backend stays down past 30 seconds Caddy
-  answers 502 and the web app says that Kairo can't be reached.
+  `dc.sh restart backend` restarts it. Two things cover that gap:
+  - Caddy keeps trying to connect for up to 30 seconds (`lb_try_duration` in
+    the `Caddyfile`) instead of answering 502 at once. That saves a request
+    with no body, such as a page loading its data. A request with a body is
+    answered 502 once the backend is back, because Caddy can send a body only
+    once.
+  - The web app sends a chat message again by itself when it gets a 502, 503
+    or 504 that Kairo did not write, waiting a little longer each time, for
+    about 25 seconds (`restartRetry` in `apps/web/src/api.ts`). Each message
+    carries one idempotency key, so it is carried out once.
+
+  So a message sent during a restart is answered a few seconds late. Any
+  other write in that gap (a setting, a report) gets "Kairo can't be reached
+  right now" and is tried again by the person.
+
+  This depends on the backend letting go of its port the moment it is asked
+  to stop, which uvicorn does; `apps/api/main.py` must install no signal
+  handler of its own (`tests/api/test_shutdown.py`). A reply already in
+  flight gets 8 seconds to finish (`--timeout-graceful-shutdown` in
+  `Dockerfile.agent-python`); past that the turn is cancelled, recorded as
+  interrupted, and the person is told to check what was saved.
+
+  **Never add `request_buffers` to the `Caddyfile`** to make Caddy resend
+  bodies. With Caddy 2.10 a buffered body that is retried is returned to its
+  pool twice, and afterwards requests are sent on with an empty body or with
+  another request's body. It was live for six minutes on 2026-12-11 and
+  taken out; no signed-in request passed through it.
 - **Changing the `Caddyfile`**: it is mounted into the Caddy container as one
   file, and a running container keeps the copy it started with. `deploy.sh`
   compares the two and restarts Caddy when they differ, which drops
