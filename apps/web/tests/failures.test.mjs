@@ -12,6 +12,9 @@ const compiled = ts.transpileModule(source.replaceAll('import.meta.env', '({})')
 }).outputText;
 const api = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
 
+// The real waits for a restarting backend add up to about 25 seconds.
+api.restartRetry.delaysMs = [1, 1, 1];
+
 const csrf = () => new Response(JSON.stringify({ csrf_token: 'token' }), { headers: { 'Content-Type': 'application/json' } });
 
 /** Answer every request but the CSRF one with `reply()`, and keep the console quiet. */
@@ -67,12 +70,72 @@ for (const [name, call] of Object.entries(CALLS)) {
   });
 }
 
-test('a restarting server is described as out of reach, and the message can be sent again', async (t) => {
+const reply = (...lines) => new Response(lines.map((line) => `data: ${line}\n\n`).join(''), {
+  status: 200, headers: { 'Content-Type': 'text/event-stream' },
+});
+
+test('a message sent while the backend restarts is sent again until it is answered', async (t) => {
+  // The proxy cannot resend a request that has a body, so the web app does.
+  const keys = [];
+  const answers = [() => new Response('', { status: 502 }), () => new Response('', { status: 502 }),
+    () => reply('{"token":"Added task."}', '[DONE]')];
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === '/auth/csrf') return csrf();
+    keys.push(new Headers(options.headers).get('Idempotency-Key'));
+    return answers.shift()();
+  });
+  const progress = [];
+  const turn = await api.streamChat('buy milk', 'pm-1', () => {}, undefined, (status) => progress.push(status));
+  assert.equal(turn.reply, 'Added task.');
+  assert.equal(keys.length, 3);
+  assert.equal(new Set(keys).size, 1);          // one message, however many times it was sent
+  assert.deepEqual(progress, ['reconnecting…', 'reconnecting…']);
+});
+
+test('a backend that stays away is described as out of reach once the waits run out', async (t) => {
   let calls = 0;
   serve(t, () => { calls += 1; return new Response('', { status: 502 }); });
   const err = await caught(api.streamChat('buy milk', 'pm-1', () => {}));
   assert.equal(err.message, api.UNREACHABLE);
-  assert.equal(calls, 2);          // tried once more before giving up
+  assert.equal(calls, 1 + api.restartRetry.delaysMs.length);
+});
+
+test('no further try starts once the time allowed for a restart has passed', async (t) => {
+  // The proxy holds a try for up to 30 seconds when the backend is down for good.
+  api.restartRetry.giveUpAfterMs = 30;
+  t.after(() => { api.restartRetry.giveUpAfterMs = 25_000; });
+  let calls = 0;
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url === '/auth/csrf') return csrf();
+    calls += 1;
+    await new Promise((held) => setTimeout(held, 50));
+    return new Response('', { status: 502 });
+  });
+  const err = await caught(api.streamChat('buy milk', 'pm-1', () => {}));
+  assert.equal(err.message, api.UNREACHABLE);
+  assert.equal(calls, 1);
+});
+
+test('Kairo\'s own refusal is not mistaken for a restart', async (t) => {
+  let calls = 0;
+  serve(t, () => { calls += 1; return new Response(JSON.stringify({ detail: 'Chat is paused while we fix a problem.' }), { status: 503 }); });
+  const err = await caught(api.streamChat('buy milk', 'pm-1', () => {}));
+  assert.equal(err.fromServer, true);
+  assert.equal(calls, 2);          // the one ordinary retry, not the long wait
+});
+
+test('Stop ends the wait for a restarting backend at once', async (t) => {
+  api.restartRetry.delaysMs = [60_000];
+  t.after(() => { api.restartRetry.delaysMs = [1, 1, 1]; });
+  serve(t, () => new Response('', { status: 502 }));
+  const stop = new AbortController();
+  const sent = caught(api.streamChat('buy milk', 'pm-1', () => {}, stop.signal));
+  setTimeout(() => stop.abort(), 20);
+  const started = Date.now();
+  assert.equal((await sent).name, 'AbortError');
+  assert.ok(Date.now() - started < 2000);
 });
 
 test('a sentence the server wrote for the person is shown as it is', async (t) => {

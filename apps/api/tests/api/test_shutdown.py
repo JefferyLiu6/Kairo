@@ -116,3 +116,10 @@ def test_the_image_gives_replies_in_flight_the_same_seconds_as_the_entry_module(
     in_image = int(re.search(r'"--timeout-graceful-shutdown", "(\d+)"', (REPO / "Dockerfile.agent-python").read_text()).group(1))
     assert in_image == in_code
     assert in_code < 10          # Docker kills the process ten seconds after asking it to stop
+
+
+def test_the_proxy_is_not_told_to_keep_request_bodies():
+    # With Caddy 2.10, request_buffers plus a retry sends later requests on with an empty body
+    # or with another request's body. The web app resends a chat message itself instead.
+    settings = [line.split("#")[0] for line in (REPO / "deploy/oracle/Caddyfile").read_text().splitlines()]
+    assert not any("request_buffers" in line for line in settings)
