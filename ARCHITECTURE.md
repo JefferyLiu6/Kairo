@@ -296,6 +296,10 @@ day" is answered in words.
 - `web_search` is a lookup: its result goes back to the agent, which then
   answers. A query that contains private details is not run. An agent may be
   called at most three times in a turn.
+- An account gets three searches a day (`SEARCH_DAILY_LIMIT`, counted in
+  `kairo/storage/search_store.py`). A lookup that cannot be run returns an
+  `Answer` instead of a result: the graph sends its words to the user and does
+  not go back to the agent, which could only answer without having looked.
 
 ### Memory
 

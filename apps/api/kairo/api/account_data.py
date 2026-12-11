@@ -31,8 +31,9 @@ account.json   Your account: email, name, when it was created, your chat threads
 reported.json  Replies you reported as wrong: your message, Kairo's reply and your note.
 reminders.json Reminder emails of the last 30 days: the task's id, when it was due and
                what happened (sent, or why it was not).
-files/         Records Kairo keeps as files: your schedule, tasks, private notes
-               and the profile of what it remembers about you.
+files/         Records Kairo keeps as files: your schedule, tasks, private notes,
+               the profile of what it remembers about you, and how many web
+               searches you ran today (search_usage.json: a date and a number).
 tables/        Records Kairo keeps in its database, one file per table: chat
                messages, habits, journal entries, remembered facts, preferences,
                approvals, the audit trail, and events copied from a connected calendar.

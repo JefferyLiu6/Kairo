@@ -525,7 +525,12 @@ async def gate(state: GraphState, config: RunnableConfig) -> dict[str, Any]:
         # turn cannot be another lookup: there would be nothing left to act with.
         if not by_agent or attempts >= budget:
             return {"notes": [_LOST], "route": "respond"}
-        return {"findings": [f"(Result of {spec.name}: {spec.read(args, ctx)})"], "route": "agent"}
+        found = spec.read(args, ctx)
+        if isinstance(found, Answer):
+            # It could not be run (a daily limit). The user is told why in the tool's own words; the
+            # agent is not asked again, since all it could add is an answer made without looking.
+            return {"notes": [found.text], "route": "respond"}
+        return {"findings": [f"(Result of {spec.name}: {found})"], "route": "agent"}
     proposal = spec.propose(args, ctx)
     if isinstance(proposal, Answer):
         if proposal.elsewhere:

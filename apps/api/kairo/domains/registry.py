@@ -97,7 +97,9 @@ class ToolSpec:
     examples: tuple[str, ...] = ()                          # messages this tool should be called for
     check: Optional[Callable[[Any, ToolContext], Optional[str]]] = None   # why the arguments must be redone, if so
     propose: Optional[Callable[[Any, ToolContext], Proposal]] = None      # arguments -> typed commands, or an answer
-    read: Optional[Callable[[Any, ToolContext], str]] = None              # arguments -> text (read: for the user; lookup: for the agent)
+    # arguments -> text (read: for the user; lookup: for the agent). A lookup that cannot be run
+    # gives an Answer instead: the user is told that, and the agent is not asked again.
+    read: Optional[Callable[[Any, ToolContext], Union[str, Answer]]] = None
 
     @property
     def description(self) -> str:

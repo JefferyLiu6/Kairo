@@ -231,6 +231,7 @@ Optional deploy flags:
 | `PM_DEMO_RATE_LIMIT_RPM` / `PM_DEMO_RATE_LIMIT_DAILY` | `20` / `100` | Stricter PM chat limits for temporary demo users |
 | `AUTH_DEMO_RATE_LIMIT_RPM` / `AUTH_DEMO_RATE_LIMIT_DAILY` | `2` / `25` | Public demo-account creation limits by IP |
 | `FEEDBACK_RATE_LIMIT_HOURLY` | `20` | Replies one user may report as wrong in an hour |
+| `SEARCH_DAILY_LIMIT` | `3` | Web searches one account may run each UTC day, whichever kind of account it is; `0` turns web search off |
 | `AUTH_LOGIN_EMAIL_LIMIT_15M` | `5` | Login attempts per email hash per 15 minutes |
 | `API_DOCS` | `false` | Serve the API schema at `/openapi.json`, with `/docs` and `/redoc`. Leave it off on a public deployment |
 | `TRUST_PROXY_HEADERS` | `false` | Trust `CF-Connecting-IP` / `X-Forwarded-For` only behind a trusted proxy |

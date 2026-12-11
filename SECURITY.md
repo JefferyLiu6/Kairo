@@ -335,6 +335,15 @@ Non-sensitive web-search requests may fall through to safe coaching/search
 behavior depending on configuration. Private details should not be placed into
 external search queries without explicit user approval.
 
+Each account may run `SEARCH_DAILY_LIMIT` web searches each UTC day (default 3),
+whether it is an ordinary account, a beta tester or a demo. A search is counted
+when it is run, whatever it finds. When none are left the search is not run and
+the user is told so in fixed words, with the time they come back; the model is
+not asked to answer without looking. `0` turns web search off. The count is one
+file in the account's own folder, `search_usage.json`, holding the UTC day and a
+number. What was searched for is not kept. The file is in the account's export
+and is erased with the account (`kairo/storage/search_store.py`).
+
 ## Error Handling
 
 Public HTTP and streaming routes should not return raw exception strings to

@@ -86,6 +86,8 @@ export function TesterGuide({ onClose, onTry, onFeedback, messagesLeft, isDemo }
                 does not use a message.</li>
               <li>You have <strong>{messagesLeft}</strong> {messagesLeft === 1 ? "message" : "messages"} left{" "}
                 {isDemo ? "in this demo." : "today. They refill at midnight UTC."}</li>
+              <li>Kairo can look something up on the web a few times a day. When today’s searches are
+                used up it says so, and when they come back.</li>
               <li>“Remind me at 4pm to…” becomes a task due at 4 PM. {isDemo
                 ? "The demo sends no reminder emails."
                 : <>To get an email when it is due, turn on Reminder emails
